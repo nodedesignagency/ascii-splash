@@ -91,6 +91,15 @@ struct Plan: Equatable, Sendable {
         }
     }
 
+    /// How far the answers were pushed, for the chart they lead to: one slider at its end, or both.
+    var fire: Double {
+        switch (isFull(on: .amount), isFull(on: .years)) {
+        case (true, true): 1
+        case (false, false): 0
+        default: 0.62
+        }
+    }
+
     var sums: Compounding {
         Compounding(monthly: monthly, years: years, yearlyGrowth: pace.yearlyGrowth)
     }

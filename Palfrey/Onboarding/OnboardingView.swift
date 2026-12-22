@@ -253,6 +253,10 @@ private struct OnboardingStage: View {
                     .shown(page == .amount, after: wait(0.16))
                 yearsQuestion
                     .shown(page == .years, after: wait(0.16))
+                finePrint
+                    // Closer to the button than the questions are: it belongs to it.
+                    .padding(.bottom, -12)
+                    .shown(page == .chart, after: wait(0.35))
             }
             .padding(.bottom, 28)
 
@@ -426,6 +430,16 @@ private struct OnboardingStage: View {
 
     // MARK: The chart's words
 
+    private var finePrint: some View {
+        Text(verbatim: "Assumes \(Int((sums.yearlyGrowth * 100).rounded()))% growth a year, compounded monthly. Returns aren’t guaranteed.")
+            .font(.custom(Typeface.regular, size: 13, relativeTo: .footnote))
+            .foregroundStyle(Theme.quiet)
+            .multilineTextAlignment(.center)
+            .lineSpacing(2)
+            .frame(maxWidth: 290)
+            .allowsHitTesting(false)
+    }
+
     private func chartWords(size: CGSize) -> some View {
         let cell = TileGrid.fitting(width: Double(size.width), height: Double(size.height))
         // Under the chart's last row, which stands where the welcome page's ground is.
@@ -483,25 +497,18 @@ private struct OnboardingStage: View {
             .padding(.bottom, 20)
 
             VStack(spacing: 10) {
-                row("Growth", sums.growth(afterYears: years), coat: plan.pace.coat)
-                row("You put in", sums.paidIn(afterYears: years), coat: .grey)
+                row("Growth", sums.growth(afterYears: years), coat: plan.pace.coat, isAlight: plan.fire > 0)
+                row("You put in", sums.paidIn(afterYears: years), coat: .grey, isAlight: false)
             }
-            .padding(.bottom, 22)
-
-            Text(verbatim: "Assumes \(Int((sums.yearlyGrowth * 100).rounded()))% growth a year, compounded monthly. Returns aren’t guaranteed.")
-                .font(.custom(Typeface.regular, size: 13, relativeTo: .footnote))
-                .foregroundStyle(Theme.quiet)
-                .multilineTextAlignment(.center)
-                .lineSpacing(2)
-                .frame(maxWidth: 290)
         }
     }
 
-    private func row(_ name: String, _ amount: Double, coat: Coat) -> some View {
-        HStack(spacing: 10) {
-            // One tile, in the colour it has in the chart.
+    private func row(_ name: String, _ amount: Double, coat: Coat, isAlight: Bool) -> some View {
+        let colours = [Theme.swatch(coat), isAlight ? Theme.emberBright : Theme.swatch(coat)]
+        return HStack(spacing: 10) {
+            // One tile, in the colours it has in the chart.
             Rectangle()
-                .fill(Theme.swatch(coat))
+                .fill(LinearGradient(colors: colours, startPoint: .leading, endPoint: .trailing))
                 .frame(width: 8, height: 12)
             Text(verbatim: name)
             Spacer()

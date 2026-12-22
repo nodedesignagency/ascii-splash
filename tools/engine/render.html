@@ -25,7 +25,7 @@ i{display:inline-block;width:8px;height:12px;margin-right:10px}
 <div class="k g" style="top:541px;font-size:13px"><span>Today</span><span id=yy></span></div>
 <div class=k style="top:577px"><span><i id=gi></i>Growth</span><span id=g></span></div>
 <div class=k style="top:607px"><span><i id=qi></i>You put in</span><span id=q></span></div>
-<div class="a g" style="top:653px;left:20px;right:20px;font-size:13px;line-height:18px" id=fine></div></div>
+<div class="a g" style="top:706px;left:20px;right:20px;font-size:13px;line-height:18px" id=fine></div></div>
 <div class=btn id=b></div><div id=l style="position:absolute;right:20px;top:65px;font-weight:500;font-size:15px">Log in</div></div>
 <script>
 const D=+(new URLSearchParams(location.search).get('d')||2),cv=document.getElementById('c'),c=cv.getContext('2d'),$=i=>document.getElementById(i);cv.width=393*D;cv.height=852*D;c.scale(D,D);
@@ -51,7 +51,7 @@ const sa=P>0?(was>0?1:out((since-.16)/.4)):was>0?1-out(since/.18):0,to=(P||4)/4,
 if(P==2||(was==2&&since<.3))slider(f,f.amount,vis(2,.16));else if(P==3||was==3)slider(f,f.reach,vis(3,.16));
 $('line').textContent=f.line;[...$('pl').children].forEach((e,j)=>{e.className=j==f.pace?'on':'';e.firstChild.style.background=R.swatches[[4,0,2][j]]});
 const hot=mixc([20,16,14],[196,70,14],f.heat);$('m').style.color=P==2?hot:'';$('y').style.color=P==3?hot:'';$('m').textContent=usd(f.monthly);$('y').textContent=f.span+' years';
-const Y=Math.round(f.years);$('cap').textContent=`${usd(f.monthly)} a month, after ${Y} ${Y==1?'year':'years'}`;$('n').textContent=usd(f.balance);$('g').textContent=usd(f.balance-f.paid);$('q').textContent=usd(f.paid);$('yy').textContent=f.span+' years';$('gi').style.background=R.swatches[f.coat];$('qi').style.background=R.swatches[1];
+const Y=Math.round(f.years);$('cap').textContent=`${usd(f.monthly)} a month, after ${Y} ${Y==1?'year':'years'}`;$('n').textContent=usd(f.balance);$('g').textContent=usd(f.balance-f.paid);$('q').textContent=usd(f.paid);$('yy').textContent=f.span+' years';$('gi').style.background=f.fire?`linear-gradient(90deg,${R.swatches[f.coat]},#e4641d)`:R.swatches[f.coat];$('qi').style.background=R.swatches[1];
 $('fine').innerHTML=`Assumes ${f.rate}% growth a year, compounded monthly.<br>Returns aren’t guaranteed.`;
 $('b').textContent=P==0?'Get started':P==4?`Start with ${usd(f.monthly)} a month`:'Continue'};
 (async()=>{R=await(await fetch('/build/run.json')).json();await Promise.all(['9px GM','300 9px G','400 9px G','500 9px G'].map(f=>document.fonts.load(f)));show(0);document.title='ok'})()</script>

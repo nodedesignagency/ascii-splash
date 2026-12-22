@@ -82,6 +82,7 @@ final class TileEngine {
         var isPaidIn: Bool
         /// 0 at the first column, 1 at the last.
         var along: Double
+        var light: Double
         var colour: Int
     }
 
@@ -610,7 +611,7 @@ final class TileEngine {
                 if Grain.value(column, row, 43) < 0.012 {
                     colour = TilePalette.oddIndex(coat: coat, Int(Grain.value(row, column, 44) * Double(TilePalette.oddCount)))
                 }
-                cells.append(Cell(column: column, row: row, isPaidIn: isPaid, along: along, colour: colour))
+                cells.append(Cell(column: column, row: row, isPaidIn: isPaid, along: along, light: light, colour: colour))
             }
         }
         cellLands = cells.map { landing($0) }
@@ -693,13 +694,39 @@ final class TileEngine {
                     x: x, y: y, size: grid.width * 0.3, opacity: cell.isPaidIn ? 0.26 : 0.42))
                 continue
             }
-            // A character changes now and then, so the chart isn't a picture.
-            let beat = isStill ? 0 : Int(time * 0.55 + Grain.value(cell.column, cell.row, 45) * 9)
+            let beat = idleBeat(cell.column, cell.row, at: time)
+            var colour = cell.colour
+            var seed = 100 + beat
+            // An answer pushed to the end sets the growth alight, from its peak back.
+            if plan.fire > 0, !cell.isPaidIn {
+                let caught = isStill ? 1 : 1 - pow(1 - min(1, max(0, (since - 1.55) / 1.1)), 3)
+                let near = min(1, max(0, (cell.along - (1 - 0.72 * caught * plan.fire)) / 0.55))
+                let flicker = emberBeat(cell.column, cell.row, at: time)
+                if Grain.value(cell.column, cell.row, 200 + flicker) < near * near * 1.1 {
+                    let glint = Grain.value(cell.column, cell.row, 500 + flicker)
+                    colour = TilePalette.emberIndex(light: glint > 0.88 ? 0.92 : 0.10 + 0.50 * cell.light + 0.16 * glint)
+                    seed = 700 + flicker
+                }
+            }
             frame.tiles.append(.init(
-                x: x, y: y, colour: cell.colour,
-                character: character(for: cell.colour, cell.column, cell.row, 100 + beat),
-                isInked: Grain.value(cell.column, cell.row, 46) > 0.985 && palette.tiles[cell.colour].luminance > 0.35))
+                x: x, y: y, colour: colour,
+                character: character(for: colour, cell.column, cell.row, seed),
+                isInked: colour == cell.colour && Grain.value(cell.column, cell.row, 46) > 0.985
+                    && palette.tiles[cell.colour].luminance > 0.35))
         }
+    }
+
+    // MARK: Tiles at rest
+
+    /// Nothing made of tiles is ever a picture: about two in three change now and then, each in
+    /// its own time, a third as fast as the embers.
+    private func idleBeat(_ column: Int, _ row: Int, at time: Double) -> Int {
+        guard !isStill, Grain.value(column, row, 45) < 0.65 else { return 0 }
+        return Int(time * 1.7 + Grain.value(column, row, 48) * 9)
+    }
+
+    private func emberBeat(_ column: Int, _ row: Int, at time: Double) -> Int {
+        isStill ? 0 : Int(time * 5 + Grain.value(column, row, 51) * 13)
     }
 
     // MARK: Sliders
@@ -723,20 +750,24 @@ final class TileEngine {
                     frame.dots.append(.init(x: x, y: y, size: grid.width * 0.3, opacity: 0.42))
                     continue
                 }
-                let grain = Grain.value(index, row, 51)
-                // Each tile keeps its own time, so the run never blinks as one.
-                let beat = isStill ? 0 : Int(time * 5 + grain * 13)
+                let calm = idleBeat(index, row, at: time)
+                let beat = emberBeat(index, row, at: time)
+                // A slow light runs along it towards the handle.
+                let sheen = isStill ? 0 : 0.11 * sin(Double(index) * 0.21 - time * 1.9 + Double(row) * 0.35)
+                let grain = Grain.value(index, row, 300 + calm)
+                var seed = 52 + calm
                 // The catch travels back from the handle as the heat rises.
                 let reach = 1 - 1.05 * heat
                 let near = min(1, max(0, (along - reach) / 0.62))
-                var colour = TilePalette.index(coat: coat, light: (coat == .black ? 0.30 : 0.44) + 0.20 * grain, points: 0)
+                var colour = TilePalette.index(coat: coat, light: (coat == .black ? 0.32 : 0.44) + 0.20 * grain + sheen, points: 0)
                 if heat > 0.02, Grain.value(index, row, 200 + beat) < near * near * 1.25 {
                     let glint = Grain.value(index, row, 500 + beat)
                     colour = TilePalette.emberIndex(light: glint > 0.84 ? 0.92 : 0.28 + 0.38 * glint)
+                    seed = 700 + beat
                 }
                 frame.tiles.append(.init(
                     x: x, y: y, colour: colour,
-                    character: character(for: colour, index, row, 52 + (heat > 0.02 ? beat : 0)), isInked: false))
+                    character: character(for: colour, index, row, seed), isInked: false))
             }
         }
         return frame
