@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Builds Palfrey and launches it in the iOS Simulator.
+# Builds Foal and launches it in the iOS Simulator.
 #
 #   ./scripts/run.sh                  # uses the booted simulator, or the newest iPhone
 #   ./scripts/run.sh "iPhone 16 Pro"  # uses a specific simulator
-#   PALFREY_OPEN=years ./scripts/run.sh   # opens on a page: pace, amount, years, chart or dayOne
+#   FOAL_OPEN=years ./scripts/run.sh   # opens on a page: pace, amount, years, chart or dayOne
 #
 # Builds for release: the drawing runs every frame, and a debug build would stutter.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-BUNDLE_ID="com.nodedesign.palfrey"
+BUNDLE_ID="com.nodedesign.foal"
 DERIVED_DATA="build/DerivedData"
-APP="$DERIVED_DATA/Build/Products/Release-iphonesimulator/Palfrey.app"
+APP="$DERIVED_DATA/Build/Products/Release-iphonesimulator/Foal.app"
 UUID_PATTERN='[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}'
 
 if ! xcodebuild -version >/dev/null 2>&1; then
@@ -43,8 +43,8 @@ echo "▸ Building (the first build takes a minute)"
 LOG="build/xcodebuild.log"
 mkdir -p build
 if ! xcodebuild \
-  -project Palfrey.xcodeproj \
-  -scheme Palfrey \
+  -project Foal.xcodeproj \
+  -scheme Foal \
   -configuration Release \
   -destination "id=$DEVICE_ID" \
   -derivedDataPath "$DERIVED_DATA" \
@@ -57,5 +57,5 @@ fi
 
 echo "▸ Installing and launching"
 xcrun simctl install "$DEVICE_ID" "$APP"
-SIMCTL_CHILD_PALFREY_OPEN="${PALFREY_OPEN:-}" xcrun simctl launch --terminate-running-process "$DEVICE_ID" "$BUNDLE_ID" >/dev/null
-echo "✓ Palfrey is running in the Simulator"
+SIMCTL_CHILD_FOAL_OPEN="${FOAL_OPEN:-}" xcrun simctl launch --terminate-running-process "$DEVICE_ID" "$BUNDLE_ID" >/dev/null
+echo "✓ Foal is running in the Simulator"

@@ -57,7 +57,7 @@ private struct OnboardingStage: View {
     init(isStill: Bool) {
         self.isStill = isStill
         _stage = State(initialValue: Stage(isStill: isStill))
-        let opens: Page = switch ProcessInfo.processInfo.environment["PALFREY_OPEN"] {
+        let opens: Page = switch ProcessInfo.processInfo.environment["FOAL_OPEN"] {
         case "pace": .pace
         case "amount": .amount
         case "years", "chart", "dayOne": .years
@@ -95,7 +95,7 @@ private struct OnboardingStage: View {
         .sensoryFeedback(.impact(weight: .heavy), trigger: isFull) { _, isFull in isFull }
         .task {
             hasArrived = true
-            let opens = ProcessInfo.processInfo.environment["PALFREY_OPEN"]
+            let opens = ProcessInfo.processInfo.environment["FOAL_OPEN"]
             guard opens == "chart" || opens == "dayOne" else { return }
             try? await Task.sleep(for: .seconds(1.6))
             if page == .years { page = .chart }
@@ -192,9 +192,17 @@ private struct OnboardingStage: View {
 
     private func topBar(top: CGFloat) -> some View {
         ZStack {
-            Text(verbatim: "Palfrey")
-                .font(.custom(Typeface.medium, size: 17, relativeTo: .headline))
-                .kerning(-0.34)
+            HStack(spacing: 6) {
+                Image("Logo")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(height: 36)
+                Text(verbatim: "Foal")
+                    .font(.custom(Typeface.medium, size: 20, relativeTo: .headline))
+                    .kerning(-0.6)
+            }
+                .accessibilityElement()
+                .accessibilityLabel("Foal")
                 .accessibilityAddTraits(.isHeader)
                 .shown(!isAsking, after: wait(0.16))
             progress
@@ -268,7 +276,7 @@ private struct OnboardingStage: View {
                 yearsQuestion
                     .shown(page == .years, after: wait(0.16))
                 dayOneWords
-                    .shown(page == .dayOne, after: wait(1.35))
+                    .accessibilityHidden(page != .dayOne)
                 finePrint
                     // Closer to the button than the questions are: it belongs to it.
                     .padding(.bottom, -12)
@@ -306,7 +314,7 @@ private struct OnboardingStage: View {
         switch page {
         case .welcome: "Get started"
         case .pace, .amount, .years, .chart: "Continue"
-        case .dayOne: "Done"
+        case .dayOne: "Open Foal"
         }
     }
 
@@ -329,32 +337,73 @@ private struct OnboardingStage: View {
         .allowsHitTesting(false)
     }
 
+    /// Day one as three stops on one line: where you are, what's next, and where it's going. The
+    /// first is a tile; the others are still dots, as everything not reached yet is.
     private var dayOneWords: some View {
-        VStack(spacing: 0) {
-            Text(verbatim: "Day one.")
-                .font(.custom(Typeface.light, size: 60, relativeTo: .largeTitle))
-                .kerning(-3.3)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+        let first = Plan.firstDay(after: .now)
+        let end = Calendar(identifier: .gregorian).date(byAdding: .year, value: plan.years, to: first) ?? first
+        return VStack(alignment: .leading, spacing: 0) {
+            (Text(verbatim: "Day one. ").foregroundStyle(Theme.ink)
+                + Text(verbatim: "Your foal grows when your money does.").foregroundStyle(Theme.quiet))
+                .font(.custom(Typeface.light, size: 30, relativeTo: .title))
+                .kerning(-1.2)
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            Text(verbatim: "Your horse is small today.\nIt grows when your money does.")
-                .foregroundStyle(Theme.quiet)
-                .lineSpacing(2)
-                .padding(.top, 8)
-            Text(verbatim: "First \(money(plan.monthly)) on \(firstDay).")
-                .padding(.top, 14)
+                .shown(page == .dayOne, after: wait(1.35))
+                .padding(.bottom, 16)
+            stop("Today", money(0), isHere: true)
+                .shown(page == .dayOne, after: wait(1.55))
+            stop(first.formatted(day), "First \(money(plan.monthly))", isHere: false)
+                .shown(page == .dayOne, after: wait(1.67))
+            stop(
+                "\(end.formatted(month)), at \(Int((sums.yearlyGrowth * 100).rounded()))% a year",
+                money(sums.balance(afterYears: Double(plan.years))), isHere: false)
+                .shown(page == .dayOne, after: wait(1.79))
         }
-        .font(.custom(Typeface.regular, size: 16, relativeTo: .callout))
-        .kerning(-0.16)
-        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 20)
         .allowsHitTesting(false)
     }
 
-    /// "January 1", in the words' own language whatever the phone's.
-    private var firstDay: String {
-        Plan.firstDay(after: .now)
-            .formatted(.dateTime.month(.wide).day().locale(Locale(identifier: "en_US")))
+    private func stop(_ when: String, _ amount: String, isHere: Bool) -> some View {
+        HStack(spacing: 12) {
+            Rectangle()
+                .fill(isHere ? Theme.swatch(plan.pace.coat) : Theme.dot)
+                .frame(width: isHere ? 8 : 4, height: isHere ? 12 : 4)
+                .frame(width: 8, height: 30)
+                .overlay(alignment: .top) {
+                    if !isHere {
+                        // The way here from the stop above.
+                        VStack(spacing: 4) {
+                            ForEach(0..<3, id: \.self) { _ in
+                                Rectangle().fill(Theme.dot).frame(width: 2, height: 2)
+                            }
+                        }
+                        .offset(y: -6)
+                    }
+                }
+            Text(verbatim: when)
+                .foregroundStyle(isHere ? Theme.ink : Theme.quiet)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Spacer(minLength: 8)
+            Text(verbatim: amount)
+                .monospacedDigit()
+                .lineLimit(1)
+        }
+        .font(.custom(Typeface.regular, size: 16, relativeTo: .callout))
+        .kerning(-0.16)
+        .frame(minHeight: 30)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// "January 1" and "January 2057", in the words' own language whatever the phone's.
+    private var day: Date.FormatStyle {
+        .dateTime.month(.wide).day().locale(Locale(identifier: "en_US"))
+    }
+
+    private var month: Date.FormatStyle {
+        .dateTime.month(.wide).year().locale(Locale(identifier: "en_US"))
     }
 
     private var paceQuestion: some View {

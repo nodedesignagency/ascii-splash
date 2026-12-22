@@ -16,9 +16,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "7A1C00000000000000000006"
-               BuildableName = "Palfrey.app"
-               BlueprintName = "Palfrey"
-               ReferencedContainer = "container:Palfrey.xcodeproj">
+               BuildableName = "Foal.app"
+               BlueprintName = "Foal"
+               ReferencedContainer = "container:Foal.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -46,9 +46,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "7A1C00000000000000000006"
-            BuildableName = "Palfrey.app"
-            BlueprintName = "Palfrey"
-            ReferencedContainer = "container:Palfrey.xcodeproj">
+            BuildableName = "Foal.app"
+            BlueprintName = "Foal"
+            ReferencedContainer = "container:Foal.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </LaunchAction>
@@ -63,9 +63,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "7A1C00000000000000000006"
-            BuildableName = "Palfrey.app"
-            BlueprintName = "Palfrey"
-            ReferencedContainer = "container:Palfrey.xcodeproj">
+            BuildableName = "Foal.app"
+            BlueprintName = "Foal"
+            ReferencedContainer = "container:Foal.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>

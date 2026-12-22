@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct PalfreyApp: App {
+struct FoalApp: App {
     init() {
         Typeface.register()
     }

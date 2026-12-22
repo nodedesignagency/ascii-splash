@@ -1,8 +1,8 @@
 <!doctype html><meta charset=utf8><style>
-@font-face{font-family:GM;src:url(/Palfrey/Resources/GeistMono-Bold.ttf)}
-@font-face{font-family:G;src:url(/Palfrey/Resources/Geist-Light.ttf);font-weight:300}
-@font-face{font-family:G;src:url(/Palfrey/Resources/Geist-Regular.ttf);font-weight:400}
-@font-face{font-family:G;src:url(/Palfrey/Resources/Geist-Medium.ttf);font-weight:500}
+@font-face{font-family:GM;src:url(/Foal/Resources/GeistMono-Bold.ttf)}
+@font-face{font-family:G;src:url(/Foal/Resources/Geist-Light.ttf);font-weight:300}
+@font-face{font-family:G;src:url(/Foal/Resources/Geist-Regular.ttf);font-weight:400}
+@font-face{font-family:G;src:url(/Foal/Resources/Geist-Medium.ttf);font-weight:500}
 body{margin:0}#p{width:393px;height:852px;position:relative;overflow:hidden;background:#fdfdfc;font-family:G;color:#14100e;letter-spacing:-.01em}
 canvas,.c{position:absolute;inset:0;width:393px;height:852px}
 .a{position:absolute;left:0;right:0;text-align:center}
@@ -12,10 +12,11 @@ i{display:inline-block;width:8px;height:12px;margin-right:10px}
 .q{position:absolute;left:20px;right:20px;bottom:122px;text-align:center}
 .t{font-weight:300;font-size:34px;line-height:40px;letter-spacing:-.045em}
 .n{font-weight:300;font-size:56px;line-height:62px;letter-spacing:-.05em;font-variant-numeric:tabular-nums}
+.st{display:flex;align-items:center;height:30px;font-size:16px;position:relative;padding-left:20px}.st b{position:absolute;left:4px;transform:translateX(-50%);width:4px;height:4px;background:rgba(66,60,56,.42)}.st em{margin-left:auto;font-style:normal;font-variant-numeric:tabular-nums}.nx:before{content:"";position:absolute;left:3px;top:-6px;width:2px;height:2px;background:rgba(66,60,56,.42);box-shadow:0 6px rgba(66,60,56,.42),0 12px rgba(66,60,56,.42)}
 .g{color:#66625e}.e{display:flex;justify-content:space-between;font-size:13px;line-height:16px;color:#66625e}
 .pl{display:flex;gap:8px;margin-top:20px}.pl div{flex:1;height:48px;border-radius:14px;box-sizing:border-box;border:1px solid #dedbd7;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:500;background:#fdfdfc}.pl i{margin-right:8px}.pl .on{border:1.5px solid #14100e}
 </style><div id=p><canvas id=c></canvas>
-<div class=a id=logo style="top:64px;font-weight:500;font-size:17px;letter-spacing:-.02em">Palfrey</div>
+<div class=a id=logo style="top:57px;height:36px;font-weight:500;font-size:20px;letter-spacing:-.03em;display:flex;align-items:center;justify-content:center;gap:6px"><img src="/Foal/Assets.xcassets/Logo.imageset/logo@3x.png" height=36>Foal</div>
 <svg id=back style="position:absolute;left:20px;top:64px" width=12 height=20 fill=none stroke=#14100e stroke-width=2 stroke-linecap=round stroke-linejoin=round><path d="M10 2 2 10l8 8"/></svg>
 <div class=c id=w0><div class=a id=h style="top:626px;font-weight:300;font-size:60px;line-height:66px;letter-spacing:-.055em">Let it run.</div><div class="a g" id=s style="top:702px;font-size:16px">Automatic investing, from $5 a month.</div></div>
 <div class=c id=w1><div class=q><div class=t>Pick your pace.</div><div class=g style="font-size:16px;line-height:20px;margin-top:6px" id=line></div><div class=pl id=pl><div><i></i>Steady</div><div><i></i>Balanced</div><div><i></i>Bold</div></div></div></div>
@@ -26,7 +27,8 @@ i{display:inline-block;width:8px;height:12px;margin-right:10px}
 <div class=k style="top:577px"><span><i id=gi></i>Growth</span><span id=g></span></div>
 <div class=k style="top:607px"><span><i id=qi></i>You put in</span><span id=q></span></div>
 <div class="a g" style="top:706px;left:20px;right:20px;font-size:13px;line-height:18px" id=fine></div></div>
-<div class=c id=w5><div class=q><div style="font-weight:300;font-size:60px;line-height:66px;letter-spacing:-.055em">Day one.</div><div class=g style="font-size:16px;line-height:22px;margin-top:8px">Your horse is small today.<br>It grows when your money does.</div><div style="font-size:16px;line-height:20px;margin-top:14px" id=fd></div></div></div>
+<div class=c id=w5><div class=q style="text-align:left"><div class=r style="font-weight:300;font-size:30px;line-height:36px;letter-spacing:-.04em;margin-bottom:16px">Day one. <span class=g>Your foal grows when your money does.</span></div>
+<div class="r st"><b style="width:8px;height:12px" id=here></b><span>Today</span><em>$0</em></div><div class="r st nx"><b></b><span class=g>January 1</span><em id=fd></em></div><div class="r st nx"><b></b><span class=g id=ed></span><em id=ev></em></div></div></div>
 <div class=btn><canvas id=bc></canvas><span id=b></span></div><div id=l style="position:absolute;right:20px;top:65px;font-weight:500;font-size:15px">Log in</div></div>
 <script>
 const D=+(new URLSearchParams(location.search).get('d')||2),cv=document.getElementById('c'),c=cv.getContext('2d'),$=i=>document.getElementById(i);cv.width=393*D;cv.height=852*D;c.scale(D,D);
@@ -44,8 +46,8 @@ c.font=`${w*1.36}px GM`;for(let k=0;k<f.tiles.length;k+=5){const[x,y,p,g,n]=f.ti
 c.font=`${w*1.25}px GM`;for(let k=0;k<f.marks.length;k+=4){c.fillStyle=f.marks[k+3]?'#8a8d93':'#2a2522';c.fillText(String.fromCharCode(f.marks[k+2]),f.marks[k],f.marks[k+1])}
 // what's shown: the last page's words out in 0.18, the next one's in after them
 const vis=(p,d,l=.4)=>p==P?out((since-(k?d:0))/l):p==was?1-out(since/.18):0;
-for(let p=0;p<6;p++){$('w'+p).style.opacity=vis(p,p==5?1.35:p==4?.35:p==0?.5:.16)}
-bx.clearRect(0,0,353,54);tilesOf(f.fuse,0,bx);$('fd').textContent=`First ${usd(f.monthly)} on January 1.`;const quiet=p=>p==0||p==5,Q=quiet(P),W=was<0||quiet(was);
+for(let p=0;p<6;p++){$('w'+p).style.opacity=vis(p,p==5?0:p==4?.35:p==0?.5:.16)}
+bx.clearRect(0,0,353,54);tilesOf(f.fuse,0,bx);$('fd').textContent=`First ${usd(f.monthly)}`;$('ed').textContent=`January ${2027+f.span}, at ${f.rate}% a year`;$('ev').textContent=usd(f.balance);$('here').style.background=R.swatches[f.coat];if(P==5)[...document.querySelectorAll('.r')].forEach((e,j)=>e.style.opacity=out((since-[1.35,1.55,1.67,1.79][j])/.4));const quiet=p=>p==0||p==5,Q=quiet(P),W=was<0||quiet(was);
 const inn=(d,e)=>{const u=out((t-d)/.6);e.style.opacity=u;e.style.transform=`translateY(${(1-u)*12}px)`};inn(.75,$('h'));inn(.87,$('s'));
 $('top').style.opacity=P==4?out((since-1.0)/.4):1;
 $('logo').style.opacity=Q?(W?1:out((since-.16)/.4)):W?1-out(since/.18):0;$('l').style.opacity=vis(0,.16);$('back').style.opacity=!Q?(W?out((since-.16)/.4):1):W?0:1-out(since/.18);
@@ -56,5 +58,5 @@ $('line').textContent=f.line;[...$('pl').children].forEach((e,j)=>{e.className=j
 const hot=mixc([20,16,14],[196,70,14],f.heat);$('m').style.color=P==2?hot:'';$('y').style.color=P==3?hot:'';$('m').textContent=usd(f.monthly);$('y').textContent=f.span+' years';
 const Y=Math.round(f.years);$('cap').textContent=`${usd(f.monthly)} a month, after ${Y} ${Y==1?'year':'years'}`;$('n').textContent=usd(f.balance);$('g').textContent=usd(f.balance-f.paid);$('q').textContent=usd(f.paid);$('yy').textContent=f.span+' years';$('gi').style.background=f.fire?`linear-gradient(90deg,${R.swatches[f.coat]},#e4641d)`:R.swatches[f.coat];$('qi').style.background=R.swatches[1];
 $('fine').innerHTML=`Assumes ${f.rate}% growth a year, compounded monthly.<br>Returns aren’t guaranteed.`;
-$('b').textContent=P==0?'Get started':P==4?`Hold to start with ${usd(f.monthly)} a month`:P==5?'Done':'Continue'};
+$('b').textContent=P==0?'Get started':P==4?`Hold to start with ${usd(f.monthly)} a month`:P==5?'Open Foal':'Continue'};
 (async()=>{R=await(await fetch('/build/run.json')).json();await Promise.all(['9px GM','300 9px G','400 9px G','500 9px G'].map(f=>document.fonts.load(f)));show(0);document.title='ok'})()</script>

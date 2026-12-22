@@ -4,5 +4,5 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 mkdir -p build
-"${SWIFTC:-swiftc}" -O -swift-version 5 Palfrey/Engine/*.swift tools/engine/main.swift -o build/engine
-build/engine Palfrey/Resources build/run.json
+"${SWIFTC:-swiftc}" -O -swift-version 5 Foal/Engine/*.swift tools/engine/main.swift -o build/engine
+build/engine Foal/Resources build/run.json

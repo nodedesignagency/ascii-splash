@@ -1,7 +1,7 @@
 // Draws build/run.json (tools/engine/run.sh) as pictures: node render.js <folder> <scale> [frames…]
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path')
 const root = path.join(__dirname, '../..'), [, , folder, scale, ...only] = process.argv
-const types = { '.html': 'text/html', '.json': 'application/json', '.ttf': 'font/ttf' }
+const types = { '.html': 'text/html', '.json': 'application/json', '.ttf': 'font/ttf', '.png': 'image/png' }
 const server = http.createServer((q, r) => { const f = path.join(root, path.normalize(q.url.split('?')[0])); fs.readFile(f, (e, d) => { r.writeHead(e ? 404 : 200, { 'content-type': types[path.extname(f)] || 'text/plain' }); r.end(d) }) })
 server.listen(0, async () => {
   fs.mkdirSync(folder, { recursive: true })

@@ -61,7 +61,7 @@ function draw(k,t){const c=cs[k],cw=N[k],ch=cw*1.48;c.clearRect(0,0,393,852);
  }}
 (async()=>{buf=new Uint8Array(await (await fetch('horse.bin')).arrayBuffer());const dv=new DataView(buf.buffer);W=dv.getUint16(0,1);H=dv.getUint16(2,1);
 await Promise.all(['700 9px GM','300 60px G','400 9px G','500 9px G'].map(f=>document.fonts.load(f)));
-const D=+(q.get('d')||2);N.forEach(()=>{const d=document.createElement('div');d.className='p';d.innerHTML=`<canvas width=${393*D} height=${852*D}></canvas><div class=logo>Palfrey</div><h1 class=h>Let it run.</h1><div class=s>Automatic investing, from $5 a month.</div><div class=b>Get started</div><div class=l>I have an account</div>`;document.body.append(d);const c=d.querySelector('canvas').getContext('2d');c.scale(D,D);cs.push(c)});
+const D=+(q.get('d')||2);N.forEach(()=>{const d=document.createElement('div');d.className='p';d.innerHTML=`<canvas width=${393*D} height=${852*D}></canvas><div class=logo>Foal</div><h1 class=h>Let it run.</h1><div class=s>Automatic investing, from $5 a month.</div><div class=b>Get started</div><div class=l>I have an account</div>`;document.body.append(d);const c=d.querySelector('canvas').getContext('2d');c.scale(D,D);cs.push(c)});
 window.at_=t=>N.forEach((_,k)=>draw(k,t));at_(+(q.get('t')||0.42));document.title='ok'})()
 
 ;(function loop(){if(window.at_&&!q.has('t')&&document.title=='ok')at_(performance.now()/1000);requestAnimationFrame(loop)})()
