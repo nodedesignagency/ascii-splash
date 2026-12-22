@@ -1,0 +1,68 @@
+<meta charset=utf8><style>
+@font-face{font-family:GM;src:url(fonts/geist-mono-latin-700-normal.woff2);font-weight:700}
+@font-face{font-family:G;src:url(fonts/geist-latin-300-normal.woff2);font-weight:300}
+@font-face{font-family:G;src:url(fonts/geist-latin-400-normal.woff2);font-weight:400}
+@font-face{font-family:G;src:url(fonts/geist-latin-500-normal.woff2);font-weight:500}
+body{margin:0;display:flex;background:#888}
+.p{width:393px;height:852px;position:relative;overflow:hidden;background:#fdfdfc;font-family:G;color:#111}
+canvas{position:absolute;inset:0;width:393px;height:852px}
+.logo{position:absolute;top:66px;left:0;right:0;text-align:center;font-weight:500;font-size:17px;letter-spacing:-.02em;top:64px}
+.h{position:absolute;left:0;right:0;text-align:center;bottom:232px;margin:0;font-weight:300;font-size:60px;line-height:1;letter-spacing:-.055em}
+.s{position:absolute;left:0;right:0;text-align:center;bottom:196px;font-size:16px;color:#6b6b69;letter-spacing:-.01em}
+.b{position:absolute;left:20px;right:20px;bottom:104px;height:54px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-weight:500;font-size:17px;letter-spacing:-.01em;background:#161311;color:#fff}
+.l{position:absolute;left:0;right:0;bottom:62px;text-align:center;font-size:15px;font-weight:500;color:#3a3835;letter-spacing:-.01em}
+</style><body><script>
+const q=new URLSearchParams(location.search),N=(q.get('cw')||'6.55').split(',').map(Number);
+const h=(a,b,s=0)=>{let h=(a*374761393+b*668265263+s*1442695041)|0;h=Math.imul(h^(h>>>13),1274126177);h=Math.imul(h^(h>>>15),1911520717);return ((h^(h>>>16))>>>0)/4294967296};
+const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t),css=c=>`rgb(${c.map(v=>v|0)})`;
+const hex=s=>[1,3,5].map(i=>parseInt(s.substr(i,2),16));
+const ramp=(st,t)=>{for(let i=1;i<st.length;i++)if(t<=st[i][0]){const u=(t-st[i-1][0])/(st[i][0]-st[i-1][0]);return mix(st[i-1][1],st[i][1],u)}return st.at(-1)[1]};
+const COAT=[[0,hex('#1b120c')],[.2,hex('#3f2918')],[.4,hex('#6f4e35')],[.58,hex('#94775f')],[.74,hex('#b3a598')],[.88,hex('#d3ccc6')],[1,hex('#e6e3e0')]];
+const DARK=[[0,hex('#0b0b0c')],[.35,hex('#26262a')],[.65,hex('#57575d')],[.9,hex('#93939a')],[1,hex('#b9b9bf')]];
+const SP=['#8482b6','#2f7d70','#c25562','#d0793a'].map(hex);
+let buf,W,H,cs=[];
+const at=(f,c,x,y)=>{const g=(i,j)=>(i<0||j<0||i>=W||j>=H)?0:buf[8+((f*4+c)*H+j)*W+i]/255;const i=Math.floor(x),j=Math.floor(y),a=x-i,b=y-j;return (g(i,j)*(1-a)+g(i+1,j)*a)*(1-b)+(g(i,j+1)*(1-a)+g(i+1,j+1)*a)*b};
+const avg=(f,c,x,y,w,hh)=>{let s=0;for(const u of[-.33,0,.33])for(const v of[-.36,-.12,.12,.36])s+=at(f,c,x+u*w,y+v*hh);return s/12};
+
+const GREY=[[0,hex('#4c5059')],[.25,hex('#7b8089')],[.5,hex('#a3a7ad')],[.75,hex('#c9cbce')],[1,hex('#e6e7e8')]];
+const GREYD=[[0,hex('#3a3d45')],[.5,hex('#777b84')],[1,hex('#b4b7bc')]];
+const herd=q.get('herd')!=='0', period=.74;
+const HORSES=[
+ {sc:1.42,ground:474,x:3,ph:0,coat:COAT,dark:DARK,echo:1},
+ ...(herd?[{sc:.80,ground:252,x:-34,ph:.44,coat:GREY,dark:GREYD,echo:1,far:1}]:[])];
+function draw(k,t){const c=cs[k],cw=N[k],ch=cw*1.48;c.clearRect(0,0,393,852);
+ const cols=Math.ceil(393/cw)+1,rows=Math.ceil(852/ch),x0=(393-Math.floor(393/cw)*cw)/2;
+ for(let i=0;i<197;i++){c.fillStyle=`rgba(60,50,45,${.008+.03*h(i,1,9)**2})`;c.fillRect(i*2,0,.5,852)}
+ for(let i=0;i<213;i++){c.fillStyle=`rgba(60,50,45,${.02*h(i,2,9)**2})`;c.fillRect(0,i*4,393,.5)}
+ c.textAlign='center';c.textBaseline='middle';const run=t*430/cw;
+ const hs=HORSES.map(o=>{const gr=Math.round(o.ground/ch),oy=gr*ch-152.5*o.sc,drift=o.far?Math.sin(t*2*Math.PI/4.44)*10:0,ox=o.far?o.x+drift+60:(393-300*o.sc)/2+o.x,f=Math.floor((t/period+o.ph)*15)%15;
+  return {...o,gr,oy,ox,f,fe:(f+13)%15,S:(f,n,x,y)=>avg(f,n,(x-ox)/o.sc/2-.5,(y-oy)/o.sc/2-.5,cw/o.sc/2,ch/o.sc/2)}});
+ for(let r=6;r<rows;r++)for(let i=0;i<cols;i++){const x=x0+(i+.5)*cw,y=(r+.5)*ch;let done=0;
+  for(const o of hs){const {S,f,fe,gr,oy,sc}=o;const cv=S(f,0,x,y),bk0=cv>.02?S(f,2,x,y)/cv:0;
+   if(cv>(bk0>.5?.27:.42)){let tone=S(f,1,x,y)/cv,bk=Math.min(1,bk0);
+    // a few pale patches where the light lands, as the photo's highlights
+    tone=(tone-.10)*1.5+(h(i,r,f)-.5)*.16;tone=Math.max(0,Math.min(1,tone));tone=tone**.82;
+    let col=mix(ramp(o.coat,tone),ramp(o.dark,tone),bk);const r1=h(i*7+1,r*3+2,3+(f>>2));if(r1<.013)col=mix(SP[Math.floor(h(r+5,i+9,77+(f>>2))*4)],[255,255,255],o.far?.35:.05);
+    const lum=(col[0]*.3+col[1]*.59+col[2]*.11)/255;
+    let gc=lum>.76?mix(col,[80,72,68],.26):mix(col,[255,255,255],lum>.5?.62:.74);if(r1>.97&&lum>.35)gc=[20,16,14];
+    c.fillStyle=css(col);c.fillRect(x-cw/2+.4,y-ch/2+.45,cw-.8,ch-.9);
+    const set=lum>.76?'##%#':lum>.56?'%$8X#':lum>.36?'$X%8t':lum>.2?'t;:$%':'@8%;';
+    c.fillStyle=css(gc);c.font=`700 ${cw*1.36}px GM`;c.fillText(set[Math.floor(h(i,r,11+f)*set.length)],x,y+.3);done=1;break}
+   if(cv>.1){const u=h(i,r,20+f);if(u<(y<oy+75*sc?.2:.42)){c.fillStyle=o.far?'#8a8d93':'#2a2522';c.font=`700 ${cw*1.25}px GM`;c.fillText(u<.05?'o':u<.32?"'":'.',x,y);done=1;break}}
+   const e=S(fe,0,x+cw*4.2,y);if(e>.45&&cv<.05){const s=cw*.3;c.fillStyle=h(i,r,7)<.3?`rgba(47,125,112,${o.far?.35:.6})`:`rgba(70,64,60,${o.far?.2:.34})`;c.fillRect(x-s/2,y-s/2,s,s);done=1;break}
+   // shadow on the ground: an uneven oval of small squares under the body, breathing with the stride
+   const dr=r-gr;if(dr>=1&&dr<=(o.far?2:4)){const w=[0,.40,.46,.38,.22][dr]*300*sc*.92,cx=o.ox+150*sc-dr*3,d=Math.abs(x-cx)/w;
+     if(h(i,r,13+(f>>1))<1.15*(1-d**3)-.12*dr&&d<1){const s=cw*(.36-.035*dr);c.fillStyle=`rgba(60,54,50,${(o.far?.3:.6)-.09*dr})`;c.fillRect(x-s/2,y-s/2,s,s);done=1;break}}
+  }
+  if(done)continue;
+  const g=hs[0].gr,wi=Math.floor(i+run*(r>=g?1:.35)),cl=.5+.5*Math.sin(wi*.061+r*.37)*Math.sin(wi*.027-r*.21+2);
+  let p=0;if(r>=g&&r<g+9)p=.30*Math.max(0,cl-.3)*(1-(r-g)/9);else if(r<g&&y>104)p=.42*Math.max(0,cl-.72);
+  if(h(wi,r,31)<p){c.fillStyle='rgba(30,26,24,.72)';c.fillRect(x-cw*.3,y-.5,cw*.6,1.1)}
+ }}
+(async()=>{buf=new Uint8Array(await (await fetch('horse.bin')).arrayBuffer());const dv=new DataView(buf.buffer);W=dv.getUint16(0,1);H=dv.getUint16(2,1);
+await Promise.all(['700 9px GM','300 60px G','400 9px G','500 9px G'].map(f=>document.fonts.load(f)));
+const D=+(q.get('d')||2);N.forEach(()=>{const d=document.createElement('div');d.className='p';d.innerHTML=`<canvas width=${393*D} height=${852*D}></canvas><div class=logo>Palfrey</div><h1 class=h>Let it run.</h1><div class=s>Automatic investing, from $5 a month.</div><div class=b>Get started</div><div class=l>I have an account</div>`;document.body.append(d);const c=d.querySelector('canvas').getContext('2d');c.scale(D,D);cs.push(c)});
+window.at_=t=>N.forEach((_,k)=>draw(k,t));at_(+(q.get('t')||0.42));document.title='ok'})()
+
+(function loop(){if(window.at_&&!q.has('t')&&document.title=='ok')at_(performance.now()/1000);requestAnimationFrame(loop)})()
+</script>
