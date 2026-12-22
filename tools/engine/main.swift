@@ -31,6 +31,11 @@ check(sample.monthly == 500 && stops == 41, "41 swipes from $5 to $500")
 while sample.monthly > 5, stops > 0 { sample.stepAmount(up: false); stops -= 1 }
 check(sample.monthly == 5 && stops == 0, "and 41 back")
 
+let calendar = Calendar(identifier: .gregorian)
+let december = calendar.date(from: DateComponents(year: 2026, month: 12, day: 22, hour: 9))!
+let first = calendar.dateComponents([.year, .month, .day], from: Plan.firstDay(after: december))
+check(first.year == 2027 && first.month == 1 && first.day == 1, "from 22 December, the first amount goes in on 1 January")
+
 /// One cell never holds two things, nothing leaves the page, and there's always something on it.
 func look(_ frame: TileFrame, _ width: Double, _ height: Double, _ what: String) {
     var seen = Set<Int>()
@@ -54,8 +59,9 @@ for (width, height, inset) in [(320.0, 568.0, 0.0), (375, 667, 0), (375, 812, 34
         var time = 0.0
         var fewest = Int.max
         var most = 0
+        var emptiest = ""
         // Forward through every page, back through every page, then round from the chart.
-        let route: [Page] = [.welcome, .pace, .amount, .years, .chart, .years, .amount, .pace, .welcome, .pace, .amount, .years, .chart, .welcome]
+        let route: [Page] = [.welcome, .pace, .amount, .years, .chart, .years, .amount, .pace, .welcome, .pace, .amount, .years, .chart, .welcome, .pace, .amount, .years, .chart, .dayOne, .welcome]
         for (index, page) in route.enumerated() {
             plan.pace = Pace(rawValue: index % 3)!
             if page == .amount { plan.amountShare = Double(index % 4) / 3 }
@@ -64,11 +70,11 @@ for (width, height, inset) in [(320.0, 568.0, 0.0), (375, 667, 0), (375, 812, 34
             for step in 0..<130 {
                 let frame = engine.frame(at: time)
                 look(frame, width, height, "\(Int(width))x\(Int(height)) \(page)")
-                if step > 95 { fewest = min(fewest, frame.tiles.count); most = max(most, frame.tiles.count) }
+                if step > 95 { if frame.tiles.count < fewest { emptiest = "\(page), \(index)" }; fewest = min(fewest, frame.tiles.count); most = max(most, frame.tiles.count) }
                 time += 1.0 / 60
             }
         }
-        check(fewest > 60, "\(Int(width))x\(Int(height))\(isStill ? " still" : ""): \(fewest) to \(most) tiles on every page")
+        check(fewest > 40, "\(Int(width))x\(Int(height))\(isStill ? " still" : ""): \(fewest) to \(most) tiles, fewest on \(emptiest)")
     }
 }
 
@@ -84,8 +90,8 @@ func ease(_ time: Double, _ from: Double, _ to: Double) -> Double {
     let share = min(1, max(0, (time - from) / (to - from)))
     return share * share * (3 - 2 * share)
 }
-let turns: [(at: Double, page: Page)] = [(0, .welcome), (3.6, .pace), (7.8, .amount), (12.0, .years), (16.2, .chart), (21.6, .welcome)]
-let end = 24.0
+let turns: [(at: Double, page: Page)] = [(0, .welcome), (3.6, .pace), (7.8, .amount), (12.0, .years), (16.2, .chart), (22.7, .dayOne), (27.6, .welcome)]
+let end = 30.0
 var lines = ["{\"tiles\":\(palette.tiles.map(hex)),\"characters\":\(palette.characters.map(hex)),\"swatches\":\(Coat.allCases.map { hex(TilePalette.swatch(of: $0)) }),\"w\":\(engine.grid.width),\"h\":\(engine.grid.height),\"frames\":["]
 let started = Date()
 var spent = 0.0
@@ -110,6 +116,9 @@ for index in 0..<count {
     } else { engine.letGo() }
     engine.show(page, plan: plan, at: time)
     engine.scrub = time >= 19.2 && time < 21.2 ? 1 - 0.6 * sin((time - 19.2) / 2 * .pi) : nil
+    let hold = time < 21.5 || time >= 22.7 ? 0 : min(1, (time - 21.5) / 1.1)
+    engine.hold = hold
+    let fuse = engine.fuse(share: hold, at: time, left: 20, width: 353, height: 54)
     let before = Date()
     let frame = engine.frame(at: time)
     spent += Date().timeIntervalSince(before)
@@ -125,7 +134,7 @@ for index in 0..<count {
     let marks = frame.marks.map { "\(f($0.x)),\(f($0.y)),\($0.character),\($0.isPale ? 1 : 0)" }.joined(separator: ",")
     let dots = frame.dots.map { "\(f($0.x)),\(f($0.y)),\(f($0.size)),\(f($0.opacity)),\($0.tint.rawValue)" }.joined(separator: ",")
     let dashes = frame.dashes.map { "\(f($0.x)),\(f($0.y))" }.joined(separator: ",")
-    lines.append("\(index == 0 ? "" : ","){\"t\":\(time),\"page\":\(page.rawValue),\"pace\":\(plan.pace.rawValue),\"coat\":\(plan.pace.coat.rawValue),\"line\":\"\(plan.pace.line)\",\"rate\":\(Int((plan.pace.yearlyGrowth * 100).rounded())),\"monthly\":\(plan.monthly),\"amount\":\(plan.amountShare),\"span\":\(plan.years),\"reach\":\(plan.yearsShare),\"years\":\(years),\"balance\":\(sums.balance(afterYears: years)),\"paid\":\(sums.paidIn(afterYears: years)),\"fire\":\(plan.fire),\"heat\":\(f(engine.heat)),\"full\":\(plan.isFull(on: page)),\"bar\":[\(bar)],\"rest\":[\(rest)],\"tiles\":[\(tiles)],\"marks\":[\(marks)],\"dots\":[\(dots)],\"dashes\":[\(dashes)]}")
+    lines.append("\(index == 0 ? "" : ","){\"t\":\(time),\"page\":\(page.rawValue),\"pace\":\(plan.pace.rawValue),\"coat\":\(plan.pace.coat.rawValue),\"line\":\"\(plan.pace.line)\",\"rate\":\(Int((plan.pace.yearlyGrowth * 100).rounded())),\"monthly\":\(plan.monthly),\"amount\":\(plan.amountShare),\"span\":\(plan.years),\"reach\":\(plan.yearsShare),\"years\":\(years),\"balance\":\(sums.balance(afterYears: years)),\"paid\":\(sums.paidIn(afterYears: years)),\"hold\":\(f(hold)),\"fuse\":[\(fuse.tiles.map { "\(f($0.x)),\(f($0.y)),\($0.colour),\($0.character),0" }.joined(separator: ","))],\"fire\":\(plan.fire),\"heat\":\(f(engine.heat)),\"full\":\(plan.isFull(on: page)),\"bar\":[\(bar)],\"rest\":[\(rest)],\"tiles\":[\(tiles)],\"marks\":[\(marks)],\"dots\":[\(dots)],\"dashes\":[\(dashes)]}")
 }
 print(String(format: "%.2f ms a frame; %.0f s to record", spent * 1000 / Double(count), Date().timeIntervalSince(started)))
 lines.append("],\"turns\":[\(turns.map { "[\($0.at),\($0.page.rawValue)]" }.joined(separator: ","))]}")

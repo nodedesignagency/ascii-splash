@@ -1,8 +1,11 @@
 import Foundation
 
-/// The five pages, in order.
+/// The pages, in order.
 enum Page: Int, CaseIterable, Sendable {
-    case welcome, pace, amount, years, chart
+    case welcome, pace, amount, years, chart, dayOne
+
+    /// The ones that count as steps: the questions and what they add up to.
+    static let steps = 4
 }
 
 /// How bold to be. Each pace is one of the horses, with a stride of its own.
@@ -87,7 +90,7 @@ struct Plan: Equatable, Sendable {
         switch page {
         case .amount: monthly >= Self.amounts.upperBound
         case .years: years >= Self.spans.upperBound
-        case .welcome, .pace, .chart: false
+        case .welcome, .pace, .chart, .dayOne: false
         }
     }
 
@@ -98,6 +101,11 @@ struct Plan: Equatable, Sendable {
         case (false, false): 0
         default: 0.62
         }
+    }
+
+    /// The day the first amount goes in: the first of next month.
+    static func firstDay(after date: Date, calendar: Calendar = Calendar(identifier: .gregorian)) -> Date {
+        calendar.nextDate(after: date, matching: DateComponents(day: 1), matchingPolicy: .nextTime) ?? date
     }
 
     var sums: Compounding {

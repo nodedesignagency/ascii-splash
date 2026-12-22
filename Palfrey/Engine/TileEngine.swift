@@ -107,6 +107,19 @@ final class TileEngine {
         var haze: Double
     }
 
+    /// A tile of the chart after it bursts: thrown up, then falling. One in four finds its way to
+    /// the pony; the rest are gone by the ground.
+    private struct Spark {
+        var fromX: Double
+        var fromY: Double
+        var colour: Int
+        var waits: Double
+        var speedX: Double
+        var speedY: Double
+        var lasts: Double
+        var home: (x: Double, y: Double)?
+    }
+
     private struct Horse {
         let coat: Coat
         let sway: Double
@@ -151,6 +164,8 @@ final class TileEngine {
     private var cells: [Cell] = []
     private var cellLands: [Double] = []
     private var flights: [Flight] = []
+    private var sparks: [Spark] = []
+    private var burstBegan = 0.0
 
     private var finger: (x: Double, y: Double)?
     private var fingerLast = (x: 0.0, y: 0.0)
@@ -159,6 +174,11 @@ final class TileEngine {
     private(set) var heat = 0.0
     /// The share of the chart under the finger, or nil for all of it.
     var scrub: Double?
+    /// How far the button under the chart has been held, 0 to 1. The chart burns with it.
+    var hold = 0.0
+
+    /// The burst: when the pony starts to stand, and when it's whole.
+    static let ponyStands = (first: 0.90, last: 1.22)
 
     /// How far down the page the welcome ground and the foot of the chart are.
     static let openGroundShare = 0.62
@@ -208,7 +228,13 @@ final class TileEngine {
             isErasing = false
         } else {
             page = next
-            if last == .chart {
+            if last == .chart, next == .dayOne {
+                flights = []
+                isErasing = false
+                burstBegan = time
+                settle()
+                prepareBurst()
+            } else if last == .chart {
                 flights = []
                 isErasing = !isStill
                 enteredAt = time
@@ -284,6 +310,12 @@ final class TileEngine {
             }
             return Place(x: -220 * across, ground: horseRow(coat) * askingGround / 443, scale: 0.55 * fit, haze: 0.2)
 
+        case .dayOne:
+            let fit = min(across, askingGround / 498)
+            // As small as a horse gets, whatever the plan: this is its first day.
+            if isYours { return Place(x: 197 * across, ground: askingGround, scale: Self.pony * max(fit, across * 0.92), haze: 0) }
+            return Place(x: -220 * across, ground: horseRow(coat) * askingGround / 443, scale: 0.55 * fit, haze: 0.2)
+
         case .years, .chart:
             let fit = min(across, askingGround / 498)
             if isYours {
@@ -300,6 +332,9 @@ final class TileEngine {
                 scale: 0.42 * fit, haze: 0.18)
         }
     }
+
+    private static let pony = 0.52
+    private static let grown = 1.42
 
     private func horseRow(_ coat: Coat) -> Double { coat == .palomino || coat == .black ? 206 : 256 }
 
@@ -327,7 +362,7 @@ final class TileEngine {
         for index in horses.indices {
             var horse = horses[index]
             let rate = horse.coat == .black ? 1.16 : horse.coat == .palomino ? 0.86 : 1.0
-            horse.stride += step * rate * (1 + 0.3 * heat) / Self.strideTime
+            horse.stride += step * rate * (page == .dayOne ? 0.85 : 1 + 0.3 * heat) / Self.strideTime
             let goal = target(for: horse.coat)
             horse.now.x = Self.spring(horse.now.x, &horse.speed.x, to: goal.x, pull: pull, step: step)
             horse.now.ground = Self.spring(horse.now.ground, &horse.speed.ground, to: goal.ground, pull: pull, step: step)
@@ -342,6 +377,7 @@ final class TileEngine {
         case .amount: 1.1
         case .years: 1.9
         case .chart: 0.0
+        case .dayOne: 0.5
         }
         let isFull = plan.isFull(on: page)
         heat += ((isFull ? 1 : 0) - heat) * (1 - exp(-step / (isFull ? 0.28 : 0.12)))
@@ -384,6 +420,7 @@ final class TileEngine {
             drawFlights(since: since, into: &frame, taken: &taken)
             drawChart(since: since, time: time, erasedUpTo: nil, into: &frame, taken: &taken)
         }
+        if page == .dayOne { drawSparks(since: time - burstBegan, into: &frame, taken: &taken) }
         for index in order {
             draw(horses[index], at: time, since: since, into: &frame, taken: &taken)
         }
@@ -395,6 +432,7 @@ final class TileEngine {
             let nose = yours.now.x + entranceOffset(yours, at: time) + 126 * yours.now.scale
             drawChart(since: 99, time: time, erasedUpTo: nose, into: &frame, taken: &taken)
         }
+        if page == .dayOne { drawGrown(at: time, into: &frame, taken: &taken) }
         if page == .years { drawPosts(into: &frame, taken: &taken) }
         drawDashes(into: &frame, taken: taken)
         return frame
@@ -429,6 +467,8 @@ final class TileEngine {
         let isLeaving = page == .chart && horse.coat == plan.pace.coat
         if isLeaving, isStill || since > 1.4 { return }
         if page == .chart, !isLeaving, isStill || since > 1 { return }
+        let isStanding = page == .dayOne && !isStill
+        let sinceBurst = time - burstBegan
         let scale = horse.now.scale
         let left = left(of: horse, at: time)
         let top = horse.now.ground - HorsePlates.ground * scale
@@ -444,6 +484,7 @@ final class TileEngine {
                 let slot = row * grid.columns + column
                 if taken[slot] { continue }
                 if isLeaving, since >= leaving(column: column, row: row) { continue }
+                if isStanding, sinceBurst < standing(column: column, row: row) { continue }
                 let x = grid.x(column)
                 let y = grid.y(row)
                 guard let (fromX, fromY) = partedByFinger(x, y) else { continue }
@@ -478,6 +519,7 @@ final class TileEngine {
         into frame: inout TileFrame, taken: inout [Bool]
     ) {
         if page == .chart, isStill || since > 0.5 { return }
+        if page == .dayOne, !isStill, time - burstBegan < Self.ponyStands.last { return }
         let scale = horse.now.scale
         let left = left(of: horse, at: time)
         let top = horse.now.ground - HorsePlates.ground * scale
@@ -698,10 +740,15 @@ final class TileEngine {
             var colour = cell.colour
             var seed = 100 + beat
             // An answer pushed to the end sets the growth alight, from its peak back.
-            if plan.fire > 0, !cell.isPaidIn {
+            let flicker = emberBeat(cell.column, cell.row, at: time)
+            // Held, the button sets everything alight, what you put in too, from the peak back.
+            let spread = min(1, max(0, (cell.along - 1 + 1.35 * hold) / 0.35))
+            if hold > 0, Grain.value(cell.column, cell.row, 200 + flicker) < spread {
+                colour = TilePalette.emberIndex(light: 0.10 + 0.50 * cell.light + 0.30 * Grain.value(cell.column, cell.row, 500 + flicker))
+                seed = 700 + flicker
+            } else if plan.fire > 0, !cell.isPaidIn {
                 let caught = isStill ? 1 : 1 - pow(1 - min(1, max(0, (since - 1.55) / 1.1)), 3)
                 let near = min(1, max(0, (cell.along - (1 - 0.72 * caught * plan.fire)) / 0.55))
-                let flicker = emberBeat(cell.column, cell.row, at: time)
                 if Grain.value(cell.column, cell.row, 200 + flicker) < near * near * 1.1 {
                     let glint = Grain.value(cell.column, cell.row, 500 + flicker)
                     colour = TilePalette.emberIndex(light: glint > 0.88 ? 0.92 : 0.10 + 0.50 * cell.light + 0.16 * glint)
@@ -714,6 +761,128 @@ final class TileEngine {
                 isInked: colour == cell.colour && Grain.value(cell.column, cell.row, 46) > 0.985
                     && palette.tiles[cell.colour].luminance > 0.35))
         }
+    }
+
+    // MARK: From the chart to day one
+
+    private func standing(column: Int, row: Int) -> Double {
+        let (first, last) = Self.ponyStands
+        return first + (last - first) * Grain.value(column, row, 63)
+    }
+
+    private func prepareBurst() {
+        sparks = []
+        guard !isStill, let yours = horses.first(where: { $0.coat == plan.pace.coat }) else { return }
+        let left = yours.now.x - 75 * yours.now.scale
+        let top = yours.now.ground - 130 * yours.now.scale
+        for (index, cell) in cells.enumerated() {
+            let x = grid.x(cell.column)
+            func chance(_ seed: Int) -> Double { Grain.value(index, cell.row, seed) }
+            let away = (x - size.width * 0.52) / size.width
+            // Somewhere on the pony's body, for the ones that make it.
+            let home = chance(71) < 0.26
+                ? (x: left + 150 * yours.now.scale * chance(72), y: top + 75 * yours.now.scale * chance(73)) : nil
+            sparks.append(Spark(
+                fromX: x, fromY: grid.y(cell.row), colour: cell.colour,
+                waits: 0.10 * (1 - cell.along) + 0.05 * chance(74),
+                speedX: size.width * (away * 1.1 + 0.7 * (chance(75) - 0.5)),
+                speedY: -size.height * (0.30 + 0.78 * chance(76)),
+                lasts: home == nil ? 0.55 + 0.75 * chance(77) : 0.95 + 0.25 * chance(77),
+                home: home))
+        }
+    }
+
+    private func drawSparks(since: Double, into frame: inout TileFrame, taken: inout [Bool]) {
+        guard !isStill, since < 1.6 else { return }
+        let floor = askingGround + 2 * grid.height
+        for (index, spark) in sparks.enumerated() {
+            let age = max(0, since - spark.waits)
+            guard age < spark.lasts else { continue }
+            var x = spark.fromX + spark.speedX * age
+            var y = spark.fromY + spark.speedY * age + size.height * 0.98 * age * age
+            if let home = spark.home {
+                let share = min(1, max(0, (age - 0.25) / (spark.lasts - 0.25)))
+                let eased = share * share * (3 - 2 * share)
+                x += (home.x - x) * eased
+                y += (home.y - y) * eased
+            }
+            guard x >= 0, y >= 0, x < size.width, y < floor else { continue }
+            let column = Int(x / grid.width)
+            let row = Int(y / grid.height)
+            guard column < grid.columns, row < grid.rows else { continue }
+            let slot = row * grid.columns + column
+            if taken[slot] { continue }
+            taken[slot] = true
+            // White hot, then cooling to the horse's own colour, then only a dot.
+            let cooled = age / spark.lasts
+            if spark.home == nil, cooled > 0.72 {
+                frame.dots.append(.init(
+                    x: grid.x(column), y: grid.y(row), size: grid.width * 0.42, opacity: 0.9 * (1 - cooled) / 0.28 + 0.1, tint: .ember))
+                continue
+            }
+            let isCold = spark.home != nil && cooled > 0.6 + 0.3 * Grain.value(index, 0, 78)
+            let colour = isCold
+                ? TilePalette.index(coat: plan.pace.coat, light: 0.45, points: 0)
+                : TilePalette.emberIndex(light: 0.85 - 0.8 * cooled)
+            frame.tiles.append(.init(
+                x: grid.x(column), y: grid.y(row), colour: colour,
+                character: character(for: colour, index, Int(age * 9), 79), isInked: false))
+        }
+    }
+
+    /// The horse the pony could become, in small squares, as the chart shows years not reached yet.
+    /// It runs in step with the pony, on the same ground.
+    private func drawGrown(at time: Double, into frame: inout TileFrame, taken: inout [Bool]) {
+        guard let yours = horses.first(where: { $0.coat == plan.pace.coat }) else { return }
+        let since = time - burstBegan
+        let scale = Self.grown * min(size.width / 393, askingGround / 498)
+        let left = size.width / 2 + 3 - HorsePlates.width / 2 * scale
+        let top = yours.now.ground - HorsePlates.ground * scale
+        let now = pose(yours)
+        for row in max(0, Int(top / grid.height))...min(grid.rows - 1, Int(yours.now.ground / grid.height)) {
+            for column in 0..<grid.columns where !taken[row * grid.columns + column] {
+                // It comes into sight from the pony outwards.
+                let away = abs(Double(column) / Double(grid.columns) - 0.5) * 2
+                guard isStill || since > 1.55 + 0.75 * away + 0.25 * Grain.value(column, row, 64) else { continue }
+                let x = grid.x(column)
+                let y = grid.y(row)
+                let cover = plates.average(
+                    .coverage, pose: now, x: (x - left) / scale, y: (y - top) / scale,
+                    width: grid.width / scale, height: grid.height / scale)
+                guard cover > 0.36 else { continue }
+                taken[row * grid.columns + column] = true
+                frame.dots.append(.init(x: x, y: y, size: grid.width * 0.32, opacity: 0.5))
+            }
+        }
+    }
+
+    /// The held button filling with embers, on the page's own columns. `left` is where the button
+    /// starts on the page.
+    func fuse(share: Double, at time: Double, left: Double, width: Double, height: Double) -> TileFrame {
+        var frame = TileFrame()
+        frame.cell = grid
+        guard grid.columns > 0, share > 0 else { return frame }
+        let rows = Int((height / grid.height).rounded(.up))
+        let first = Int(left / grid.width)
+        let last = min(grid.columns - 1, Int((left + width) / grid.width))
+        for column in first...last {
+            let along = Double(column - first) / Double(max(1, last - first))
+            for row in 0..<rows {
+                // A ragged front, and none of it missing once it's full.
+                guard along < share * 1.14 - 0.12 * Grain.value(column, row, 65) else { continue }
+                let beat = emberBeat(column, row, at: time)
+                let isFront = along > share * 1.14 - 0.20
+                let light = (isFront ? 0.42 : 0.06) + 0.30 * Grain.value(column, row, 500 + beat)
+                let colour = TilePalette.emberIndex(light: light)
+                // Plain tiles behind the words, so they stay easy to read.
+                let isBehindWords = row >= rows / 2 - 1 && row <= rows / 2 && along > 0.10 && along < 0.90
+                frame.tiles.append(.init(
+                    x: grid.x(column) - left, y: height / 2 + (Double(row) - Double(rows - 1) / 2) * grid.height,
+                    colour: colour, character: isBehindWords ? 32 : character(for: colour, column, row, 700 + beat),
+                    isInked: false))
+            }
+        }
+        return frame
     }
 
     // MARK: Tiles at rest
@@ -807,7 +976,7 @@ final class TileEngine {
         let firstRow = Int((size.height * 0.122 / grid.height).rounded(.up))
         // The chart keeps the air clear for the number above it.
         let still = min(1, speed)
-        for row in firstRow..<min(grid.rows, groundRow + (page == .welcome ? 9 : page == .chart ? 1 : 5)) {
+        for row in firstRow..<min(grid.rows, groundRow + (page == .welcome ? 9 : page == .chart ? 1 : page == .dayOne ? 4 : 5)) {
             let isGround = row >= groundRow
             for column in 0..<grid.columns where !taken[row * grid.columns + column] {
                 let along = Int((Double(column) + run * (isGround ? 1 : 0.35)).rounded(.down))

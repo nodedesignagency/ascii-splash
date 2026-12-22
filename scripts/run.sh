@@ -3,7 +3,7 @@
 #
 #   ./scripts/run.sh                  # uses the booted simulator, or the newest iPhone
 #   ./scripts/run.sh "iPhone 16 Pro"  # uses a specific simulator
-#   PALFREY_OPEN=years ./scripts/run.sh   # opens on a page: pace, amount, years or chart
+#   PALFREY_OPEN=years ./scripts/run.sh   # opens on a page: pace, amount, years, chart or dayOne
 #
 # Builds for release: the drawing runs every frame, and a debug build would stutter.
 set -euo pipefail

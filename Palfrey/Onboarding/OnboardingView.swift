@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Five pages over one pack of horses drawn in small tiles: the welcome, a pace, an amount, a
-/// number of years, and what they add up to. The horse you pick grows with your answers, and in
-/// the end it turns into the chart.
+/// Six pages over one pack of horses drawn in small tiles: the welcome, a pace, an amount, a
+/// number of years, what they add up to, and day one. The horse you pick grows with your answers
+/// and turns into the chart; the chart bursts, and what lands is the pony you start with.
 struct OnboardingView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -48,6 +48,9 @@ private struct OnboardingStage: View {
     @State private var landed = 0
     /// The share of the chart under the finger, or nil when nobody is touching it.
     @State private var scrub: Double?
+    @State private var hold = Hold()
+    /// The burst, for its haptic.
+    @State private var bursts = 0
     /// The room the tallest question needs above the button, growing with the text size.
     @ScaledMetric private var questionHeight: CGFloat = 178
 
@@ -57,7 +60,7 @@ private struct OnboardingStage: View {
         let opens: Page = switch ProcessInfo.processInfo.environment["PALFREY_OPEN"] {
         case "pace": .pace
         case "amount": .amount
-        case "years", "chart": .years
+        case "years", "chart", "dayOne": .years
         default: .welcome
         }
         _page = State(initialValue: opens)
@@ -86,14 +89,19 @@ private struct OnboardingStage: View {
         .foregroundStyle(Theme.ink)
         .sensoryFeedback(.impact(weight: .light), trigger: page)
         .sensoryFeedback(.impact(weight: .medium), trigger: landed)
+        .sensoryFeedback(.impact(weight: .heavy), trigger: bursts)
         .sensoryFeedback(.selection, trigger: plan)
         .sensoryFeedback(.selection, trigger: scrubbedYear)
         .sensoryFeedback(.impact(weight: .heavy), trigger: isFull) { _, isFull in isFull }
         .task {
             hasArrived = true
-            guard ProcessInfo.processInfo.environment["PALFREY_OPEN"] == "chart" else { return }
+            let opens = ProcessInfo.processInfo.environment["PALFREY_OPEN"]
+            guard opens == "chart" || opens == "dayOne" else { return }
             try? await Task.sleep(for: .seconds(1.6))
             if page == .years { page = .chart }
+            guard opens == "dayOne" else { return }
+            try? await Task.sleep(for: .seconds(3))
+            if page == .chart { start() }
         }
         .task(id: page) {
             guard page == .chart, !isStill else { return }
@@ -138,6 +146,7 @@ private struct OnboardingStage: View {
         stage.engine.layOut(width: Double(size.width), height: Double(size.height), askingRoom: Double(room))
         stage.engine.show(page, plan: plan, at: time)
         stage.engine.scrub = page == .chart ? scrub : nil
+        stage.engine.hold = page == .chart ? hold.share(at: date) : 0
         return stage.engine.frame(at: time)
     }
 
@@ -175,6 +184,7 @@ private struct OnboardingStage: View {
         case .amount: "Your horse galloping. It grows with the amount"
         case .years: "Your horse galloping, close up"
         case .chart: "Growth over \(plan.years) years"
+        case .dayOne: "A small horse galloping, with the big one it could become in dots behind it"
         }
     }
 
@@ -186,9 +196,9 @@ private struct OnboardingStage: View {
                 .font(.custom(Typeface.medium, size: 17, relativeTo: .headline))
                 .kerning(-0.34)
                 .accessibilityAddTraits(.isHeader)
-                .shown(page == .welcome, after: wait(0.16))
+                .shown(!isAsking, after: wait(0.16))
             progress
-                .shown(page != .welcome, after: wait(0.16))
+                .shown(isAsking, after: wait(0.16))
             HStack {
                 Button {
                     goBack()
@@ -203,7 +213,7 @@ private struct OnboardingStage: View {
                 Spacer()
             }
             .padding(.leading, 6)
-            .shown(page != .welcome, after: wait(0.16))
+            .shown(isAsking, after: wait(0.16))
             HStack {
                 Spacer()
                 Button {} label: {
@@ -222,9 +232,13 @@ private struct OnboardingStage: View {
         .padding(.top, max(top, 20) - 6)
     }
 
+    /// The pages between the first and the last, with a way back and a line showing how far.
+    private var isAsking: Bool { page != .welcome && page != .dayOne }
+
     /// How far along you are: one short line that fills, page by page.
     private var progress: some View {
-        let share = Double(max(1, page.rawValue)) / Double(Page.allCases.count - 1)
+        let step = min(Page.steps, max(1, page.rawValue))
+        let share = Double(step) / Double(Page.steps)
         return Capsule()
             .fill(Theme.hairline)
             .frame(width: 112, height: 3)
@@ -235,7 +249,7 @@ private struct OnboardingStage: View {
                     .animation(isStill ? nil : Motion.arrive(0.7), value: page)
             }
             .accessibilityElement()
-            .accessibilityLabel(Text(verbatim: "Step \(max(1, page.rawValue)) of \(Page.allCases.count - 1)"))
+            .accessibilityLabel(Text(verbatim: "Step \(step) of \(Page.steps)"))
     }
 
     // MARK: The foot
@@ -253,6 +267,8 @@ private struct OnboardingStage: View {
                     .shown(page == .amount, after: wait(0.16))
                 yearsQuestion
                     .shown(page == .years, after: wait(0.16))
+                dayOneWords
+                    .shown(page == .dayOne, after: wait(1.35))
                 finePrint
                     // Closer to the button than the questions are: it belongs to it.
                     .padding(.bottom, -12)
@@ -260,19 +276,24 @@ private struct OnboardingStage: View {
             }
             .padding(.bottom, 28)
 
-            Button {
-                goOn()
-            } label: {
-                Text(verbatim: buttonWords)
-                    .font(.custom(Typeface.medium, size: 17, relativeTo: .headline))
-                    .kerning(-0.17)
-                    .monospacedDigit()
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 54)
-                    .background(Theme.ink, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            Group {
+                if page == .chart {
+                    HoldButton(
+                        hold: $hold, words: "Hold to start with \(money(plan.monthly)) a month",
+                        spoken: "Start with \(money(plan.monthly)) a month",
+                        picture: fusePicture, onFull: start)
+                } else {
+                    Button {
+                        goOn()
+                    } label: {
+                        ButtonWords(words: buttonWords)
+                            .background(Theme.ink, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    .buttonStyle(PressStyle())
+                }
             }
-            .buttonStyle(PressStyle())
+            // One button takes the other's place at once: they look the same.
+            .transition(.identity)
             .padding(.horizontal, 20)
         }
         .padding(.bottom, footInset(bottom))
@@ -284,8 +305,8 @@ private struct OnboardingStage: View {
     private var buttonWords: String {
         switch page {
         case .welcome: "Get started"
-        case .pace, .amount, .years: "Continue"
-        case .chart: "Start with \(money(plan.monthly)) a month"
+        case .pace, .amount, .years, .chart: "Continue"
+        case .dayOne: "Done"
         }
     }
 
@@ -306,6 +327,34 @@ private struct OnboardingStage: View {
         }
         .padding(.horizontal, 20)
         .allowsHitTesting(false)
+    }
+
+    private var dayOneWords: some View {
+        VStack(spacing: 0) {
+            Text(verbatim: "Day one.")
+                .font(.custom(Typeface.light, size: 60, relativeTo: .largeTitle))
+                .kerning(-3.3)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .accessibilityAddTraits(.isHeader)
+            Text(verbatim: "Your horse is small today.\nIt grows when your money does.")
+                .foregroundStyle(Theme.quiet)
+                .lineSpacing(2)
+                .padding(.top, 8)
+            Text(verbatim: "First \(money(plan.monthly)) on \(firstDay).")
+                .padding(.top, 14)
+        }
+        .font(.custom(Typeface.regular, size: 16, relativeTo: .callout))
+        .kerning(-0.16)
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, 20)
+        .allowsHitTesting(false)
+    }
+
+    /// "January 1", in the words' own language whatever the phone's.
+    private var firstDay: String {
+        Plan.firstDay(after: .now)
+            .formatted(.dateTime.month(.wide).day().locale(Locale(identifier: "en_US")))
     }
 
     private var paceQuestion: some View {
@@ -399,6 +448,12 @@ private struct OnboardingStage: View {
         let heat = isStill ? (isFull ? 1 : 0) : stage.engine.heat
         return stage.engine.slider(
             share: share, coat: plan.pace.coat, heat: heat, at: stage.time(at: date), height: height)
+    }
+
+    private func fusePicture(_ date: Date, _ size: CGSize) -> TileFrame {
+        stage.engine.fuse(
+            share: hold.share(at: date), at: stage.time(at: date), left: 20,
+            width: Double(size.width), height: Double(size.height))
     }
 
     private func answer(_ words: String, isFull: Bool) -> some View {
@@ -531,7 +586,7 @@ private struct OnboardingStage: View {
             plan = Plan()
             hasFinished = false
         }
-        if page == .chart {
+        if page == .dayOne {
             // Round to the start: there's no app behind this yet.
             hasFinished = true
             page = .welcome
@@ -540,8 +595,18 @@ private struct OnboardingStage: View {
         }
     }
 
+    /// The button under the chart, held to the end.
+    private func start() {
+        guard page == .chart else { return }
+        scrub = nil
+        bursts += 1
+        page = .dayOne
+        hold = Hold()
+    }
+
     private func goBack() {
         scrub = nil
+        hold = Hold()
         page = Page(rawValue: page.rawValue - 1) ?? .welcome
     }
 
