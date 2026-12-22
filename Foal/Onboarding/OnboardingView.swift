@@ -196,7 +196,8 @@ private struct OnboardingStage: View {
                 Image("Logo")
                     .resizable()
                     .scaledToFit()
-                    .frame(height: 36)
+                    // The height of the word beside it: there are enough horses on the page.
+                    .frame(height: 18)
                 Text(verbatim: "Foal")
                     .font(.custom(Typeface.medium, size: 20, relativeTo: .headline))
                     .kerning(-0.6)

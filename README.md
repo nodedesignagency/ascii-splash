@@ -30,7 +30,7 @@ FOAL_OPEN=years ./scripts/run.sh   # opens on a page: pace, amount, years, chart
 | --- | --- |
 | `Foal/Engine/` | The animation as a function of time, in plain Swift: the answers (`Plan`), where each horse goes on each page (`TileEngine.target`), the tiles' colours, the turn into the chart, the sums. No SwiftUI, so it runs on Linux. |
 | `Foal/Onboarding/` | The pages, the slider, and the view that draws the tiles. |
-| `design/foal-logo.png` | The logo at full size: a foal that's a money box. Made with Magnific for this project; the app's copies and icon are cut from it. |
+| `design/` | The coin beside the name, and the foal money box on the app icon, at full size. Made with Magnific for this project; the app's copies are cut from them. |
 | `Foal/Resources/` | `horse.bin` (the 15 poses), Geist and Geist Mono (Open Font License). |
 | `tools/engine/` | `run.sh` checks the engine and records a run; `render.js` draws it as pictures. |
 | `tools/horse/` | How the horse was made from Muybridge's plate of Annie G. (public domain). Run the scripts in order from that folder. |
