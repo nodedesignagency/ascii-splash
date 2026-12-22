@@ -1,0 +1,10 @@
+# ascii-splash: working notes
+
+Read README.md first. This is a social-media piece to win clients, so how it looks is the point.
+
+- **The look is the user's reference:** tiles about 2:3 with a hairline white gap, each filled with the photo's colour, a paler character on it (`#` on pale, `$ X % 8` on mid, `t ; :` on dark, `@` on black), a few odd-coloured tiles, loose `o` and `'` at the edges, square-dot shadows, scattered dashes, a white woven page, thin type. A first version made only of digits in different weights was wrong.
+- Everything snaps to the grid. Never draw a tile between cells.
+- No Magnific without asking the user first. Mobbin is fine.
+- There is no Xcode in a cloud session. Before pushing: `swiftc -frontend -parse Palfrey/*/*.swift`, `tools/engine/run.sh`, then look at `tools/engine/render.js`'s pictures. Say plainly what hasn't been compiled.
+- The words and their timing are written twice, in `WelcomeView.swift` and `tools/engine/render.html`. Change both.
+- End every reply that changes the app with the command that pulls and runs it.

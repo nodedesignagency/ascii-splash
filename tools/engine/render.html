@@ -1,0 +1,34 @@
+<!doctype html><meta charset=utf8><style>
+@font-face{font-family:GM;src:url(/Palfrey/Resources/GeistMono-Bold.ttf)}
+@font-face{font-family:G;src:url(/Palfrey/Resources/Geist-Light.ttf);font-weight:300}
+@font-face{font-family:G;src:url(/Palfrey/Resources/Geist-Regular.ttf);font-weight:400}
+@font-face{font-family:G;src:url(/Palfrey/Resources/Geist-Medium.ttf);font-weight:500}
+body{margin:0}#p{width:393px;height:852px;position:relative;overflow:hidden;background:#fdfdfc;font-family:G;color:#14100e;letter-spacing:-.01em}
+canvas,.c{position:absolute;inset:0;width:393px;height:852px}
+.a{position:absolute;left:0;right:0;text-align:center}
+.btn{position:absolute;left:20px;right:20px;top:694px;height:54px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-weight:500;font-size:17px;background:#14100e;color:#fff}
+.k{position:absolute;left:20px;right:20px;display:flex;justify-content:space-between;align-items:center;font-size:16px;font-variant-numeric:tabular-nums}
+.k i{display:inline-block;width:8px;height:12px;margin-right:10px}
+</style><div id=p><canvas id=c></canvas>
+<div class=a style="top:64px;font-weight:500;font-size:17px;letter-spacing:-.02em">Palfrey</div>
+<div class=c id=w><div class=a id=h style="top:556px;font-weight:300;font-size:60px;line-height:66px;letter-spacing:-.055em">Let it run.</div><div id=s><div class=a style="top:636px;font-size:16px;color:#66625e">Automatic investing, from $5 a month.</div></div></div>
+<div class=c id=o><svg style="position:absolute;left:20px;top:64px" width=12 height=20 fill=none stroke=#14100e stroke-width=2 stroke-linecap=round stroke-linejoin=round><path d="M10 2 2 10l8 8"/></svg>
+<div class=a style="top:116px;font-size:16px;color:#66625e" id=cap></div><div class=a id=n style="top:138px;font-weight:300;font-size:64px;line-height:70px;letter-spacing:-.05em;font-variant-numeric:tabular-nums"></div>
+<div class=k style="top:484px;font-size:13px;color:#66625e"><span>Today</span><span>20 years</span></div>
+<div class=k style="top:530px"><span><i style="background:#94775f"></i>Growth</span><span id=g></span></div>
+<div class=k style="top:562px"><span><i style="background:#a3a7ad"></i>You put in</span><span id=q></span></div>
+<div class=a style="top:624px;left:20px;right:20px;font-size:13px;line-height:18px;color:#66625e">Assumes 7% growth a year, compounded monthly.<br>Returns aren’t guaranteed.</div></div>
+<div class=btn id=b></div><div class=a id=l style="top:768px;font-weight:500;font-size:15px;color:#3a3531">I have an account</div></div>
+<script>
+const D=+(new URLSearchParams(location.search).get('d')||2),cv=document.getElementById('c'),c=cv.getContext('2d'),$=i=>document.getElementById(i);cv.width=393*D;cv.height=852*D;c.scale(D,D);
+const page=document.createElement('canvas');page.width=cv.width;page.height=cv.height;{const g=page.getContext('2d');g.scale(D,D);let s=7;const r=()=>(s=s*16807%2147483647)/2147483647;for(let i=0;i<197;i++){g.fillStyle=`rgba(60,50,45,${.008+.03*r()**2})`;g.fillRect(i*2,0,.5,852)}for(let i=0;i<213;i++){g.fillStyle=`rgba(60,50,45,${.02*r()**2})`;g.fillRect(0,i*4,393,.5)}}
+let R;const usd=v=>'$'+Math.round(v).toLocaleString('en-US'),out=u=>1-(1-Math.min(1,Math.max(0,u)))**4;
+window.show=i=>{const f=R.frames[i],w=R.w,h=R.h,t=f.t;c.clearRect(0,0,393,852);c.drawImage(page,0,0,393,852);c.textAlign='center';c.textBaseline='middle';
+for(let k=0;k<f.dashes.length;k+=2){c.fillStyle='rgba(20,16,14,.72)';c.fillRect(f.dashes[k]-w*.3,f.dashes[k+1]-.5,w*.6,1.1)}
+for(let k=0;k<f.dots.length;k+=5){const s=f.dots[k+2];c.fillStyle=f.dots[k+4]?`rgba(47,125,112,${f.dots[k+3]})`:`rgba(66,60,56,${f.dots[k+3]})`;c.fillRect(f.dots[k]-s/2,f.dots[k+1]-s/2,s,s)}
+c.font=`${w*1.36}px GM`;for(let k=0;k<f.tiles.length;k+=5){const[x,y,p,g,n]=f.tiles.slice(k,k+5);c.fillStyle=R.tiles[p];c.fillRect(x-w/2+.4,y-h/2+.45,w-.8,h-.9);c.fillStyle=n?'#14100e':R.characters[p];c.fillText(String.fromCharCode(g),x,y+.3)}
+c.font=`${w*1.25}px GM`;for(let k=0;k<f.marks.length;k+=4){c.fillStyle=f.marks[k+3]?'#8a8d93':'#2a2522';c.fillText(String.fromCharCode(f.marks[k+2]),f.marks[k],f.marks[k+1])}
+const tap=4.6,back=10.6;let a=f.chart?1-out((t-tap)/.18):t>=back?out((t-back-.5)/.5):1;$('w').style.opacity=a;const inn=(d,e)=>{const u=out((t-d)/.6);e.style.opacity=u;e.style.transform=`translateY(${(1-u)*12}px)`};inn(.75,$('h'));inn(.87,$('s'));
+const late=out((t-tap-.75)/.4);$('cap').style.opacity=$('n').style.opacity=f.chart?late:1;$('o').style.opacity=f.chart?out((t-tap-.35)/.4):t>=back?1-out((t-back)/.18):0;$('b').textContent=f.chart?'Start with $200 a month':'Get started';$('l').style.opacity=f.chart?0:1;
+const y=Math.round(f.years);$('cap').textContent=`$200 a month, after ${y} ${y==1?'year':'years'}`;$('n').textContent=usd(f.balance);$('g').textContent=usd(f.balance-f.paid);$('q').textContent=usd(f.paid)};
+(async()=>{R=await(await fetch('/build/run.json')).json();await Promise.all(['9px GM','300 9px G','400 9px G','500 9px G'].map(f=>document.fonts.load(f)));show(0);document.title='ok'})()</script>
