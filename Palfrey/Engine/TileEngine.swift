@@ -16,7 +16,7 @@ struct TileFrame: Sendable {
         var x: Double
         var y: Double
         var character: UInt8
-        var coat: Coat
+        var isPale: Bool
     }
 
     /// A small square: a horse's shadow, the echo of where it just was, a year not reached yet.
@@ -45,29 +45,28 @@ struct TileGrid: Equatable, Sendable {
     var height: Double
     var columns: Int
     var rows: Int
-    var left: Double
 
-    static let zero = TileGrid(width: 1, height: 1, columns: 0, rows: 0, left: 0)
+    static let zero = TileGrid(width: 1, height: 1, columns: 0, rows: 0)
 
-    /// Sixty tiles across any iPhone, so the horse is the same drawing on all of them.
+    /// Sixty tiles across any iPhone, so the horses are the same drawing on all of them.
     static func fitting(width: Double, height: Double) -> TileGrid {
         guard width > 0, height > 0 else { return .zero }
         let cell = width / 60
         let tall = cell * 1.48
-        return TileGrid(width: cell, height: tall, columns: 60, rows: Int((height / tall).rounded(.up)), left: 0)
+        return TileGrid(width: cell, height: tall, columns: 60, rows: Int((height / tall).rounded(.up)))
     }
 
-    func x(_ column: Int) -> Double { left + (Double(column) + 0.5) * width }
+    func x(_ column: Int) -> Double { (Double(column) + 0.5) * width }
     func y(_ row: Int) -> Double { (Double(row) + 0.5) * height }
 }
 
 /// The whole animation as a function of time, with nothing of SwiftUI in it, so
 /// `tools/engine/run.sh` runs the very same code on any machine.
 ///
-/// Everything snaps to the grid: horses, dust and flying tiles only ever fill cells.
+/// Five horses run all the way through. A page only says where each should be and how big, and
+/// they gallop there, so the pages are one shot rather than five. Everything snaps to the grid:
+/// horses and flying tiles only ever fill cells.
 final class TileEngine {
-    enum Scene: Equatable { case running, chart }
-
     struct Chart {
         var firstColumn: Int
         var columns: Int
@@ -78,13 +77,13 @@ final class TileEngine {
     private struct Cell {
         var column: Int
         var row: Int
-        var coat: Coat
+        var isPaidIn: Bool
         /// 0 at the first column, 1 at the last.
         var along: Double
         var colour: Int
     }
 
-    /// A tile of a horse on its way to its place in the chart.
+    /// A tile of your horse on its way to its place in the chart.
     private struct Flight {
         var fromX: Double
         var fromY: Double
@@ -96,106 +95,266 @@ final class TileEngine {
         var driftY: Double
     }
 
-    private struct Horse {
-        var coat: Coat
+    /// Where a horse is, or should be: its middle, the ground under it, its size, and how far it
+    /// fades into the distance.
+    private struct Place {
+        var x: Double
+        var ground: Double
         var scale: Double
-        var groundRow: Int
-        var left: Double
-        var phase: Double
+        var haze: Double
     }
 
-    let compounding: Compounding
+    private struct Horse {
+        let coat: Coat
+        let sway: Double
+        var stride: Double
+        var now = Place(x: 0, ground: 0, scale: 1, haze: 0)
+        var speed = Place(x: 0, ground: 0, scale: 0, haze: 0)
+        /// Seconds after the pack comes in.
+        let delay: Double
+    }
+
     let isStill: Bool
     private let plates: HorsePlates
     private let palette = TilePalette()
 
-    private(set) var scene = Scene.running
+    private(set) var page = Page.welcome
+    private(set) var plan = Plan()
     private(set) var grid = TileGrid.zero
     private(set) var chart = Chart(firstColumn: 3, columns: 54, baseRow: 40, tallest: 22)
 
     private var size = (width: 0.0, height: 0.0)
-    private var sceneBegan = 0.0
-    private var hasRun = false
+    /// The ground on the welcome page and under the chart, and on the pages that ask something.
+    private var openGround = 0.0
+    private var askingGround = 0.0
     private var lastTime = 0.0
-    private var stride = 0.0
+    private var clock = 0.0
     private var distance = 0.0
     private var speed = 1.0
+    private var ground = 0.0
+
+    private var horses: [Horse] = [
+        Horse(coat: .bay, sway: 0.0, stride: 0.0, delay: 0),
+        Horse(coat: .black, sway: 1.7, stride: 0.62, delay: 0.10),
+        Horse(coat: .chestnut, sway: 3.1, stride: 0.27, delay: 0.20),
+        Horse(coat: .grey, sway: 4.4, stride: 0.81, delay: 0.16),
+        Horse(coat: .palomino, sway: 5.6, stride: 0.44, delay: 0.26),
+    ]
+    private var enteredAt = 0.0
+    private var chartBegan = 0.0
+    /// The chart is being run over by the horses coming back.
+    private var isErasing = false
 
     private var cells: [Cell] = []
     private var cellLands: [Double] = []
     private var flights: [Flight] = []
-    private var columnLeaves: [[Double]] = []
 
     private var finger: (x: Double, y: Double)?
+    private var fingerLast = (x: 0.0, y: 0.0)
     private var give = 0.0
     /// The share of the chart under the finger, or nil for all of it.
     var scrub: Double?
 
+    /// How far down the page the welcome ground and the foot of the chart are.
+    static let openGroundShare = 0.556
     static let strideTime = 0.74
     static let entrance = 1.35
-    /// When the first and the last column are standing, after the tap: what you put in lands
-    /// first, from the grey horse, then what it grew stacks up on it, from the bay.
-    static func landings(of coat: Coat) -> (first: Double, last: Double) {
-        coat == .grey ? (0.42, 1.12) : (0.80, 1.95)
-    }
+    /// When the first and the last column of the chart are standing, after the tap: what you put
+    /// in lands first, then what it grew stacks up on it.
+    static let paidInLands = (first: 0.42, last: 1.15)
+    static let growthLands = (first: 0.85, last: 2.0)
 
-    init(plates: HorsePlates, compounding: Compounding = Compounding(), isStill: Bool = false) {
+    init(plates: HorsePlates, isStill: Bool = false) {
         self.plates = plates
-        self.compounding = compounding
         self.isStill = isStill
     }
 
     // MARK: What the screen tells it
 
-    func layOut(width: Double, height: Double) {
-        guard size.width != width || size.height != height, width > 0, height > 0 else { return }
+    /// `askingRoom` is what the words and controls need at the foot of the pages that ask
+    /// something: the horses stand on it.
+    func layOut(width: Double, height: Double, askingRoom: Double) {
+        guard width > 0, height > 0 else { return }
+        let asking = min(height * 0.52, max(height * 0.3, height - askingRoom))
+        guard size.width != width || size.height != height || abs(asking - askingGround) > 0.5 else { return }
         size = (width, height)
         grid = .fitting(width: width, height: height)
-        let base = Int((height * Self.nearGround / grid.height).rounded())
-        chart = Chart(firstColumn: 3, columns: 54, baseRow: base - 1, tallest: max(8, Int(height * 0.262 / grid.height)))
-        cells = makeCells()
-        cellLands = cells.map { landing($0) }
-        // A new size part way through: the chart is simply there.
+        openGround = height * Self.openGroundShare
+        askingGround = asking
+        let base = Int((openGround / grid.height).rounded()) - 1
+        chart = Chart(firstColumn: 3, columns: 54, baseRow: base, tallest: max(8, Int(height * 0.262 / grid.height)))
         flights = []
-        columnLeaves = []
+        if page == .chart { buildChart() }
+        settle()
     }
 
-    func showChart(at time: Double) {
-        guard scene == .running else { return }
-        prepareFlights(at: time)
-        scene = .chart
-        sceneBegan = time
+    func show(_ next: Page, plan: Plan, at time: Double) {
+        let last = page
+        guard next != last || plan != self.plan else { return }
+        self.plan = plan
+        guard next != last else { return }
         finger = nil
         scrub = nil
-    }
-
-    func runAgain(at time: Double) {
-        guard scene == .chart else { return }
-        scene = .running
-        sceneBegan = time
-        hasRun = true
-        flights = []
-        columnLeaves = []
-        scrub = nil
+        if next == .chart {
+            buildChart()
+            prepareFlights(at: time)
+            page = .chart
+            chartBegan = time
+            isErasing = false
+        } else {
+            page = next
+            if last == .chart {
+                flights = []
+                isErasing = !isStill
+                enteredAt = time
+                settle()
+            }
+        }
     }
 
     func touch(x: Double, y: Double) { finger = (x, y) }
+
     func letGo() {
         fingerLast = finger ?? fingerLast
         finger = nil
     }
 
-    private var fingerLast = (x: 0.0, y: 0.0)
+    /// The pace whose horse is under a tap.
+    func pace(atX x: Double, y: Double) -> Pace? {
+        guard page == .pace else { return nil }
+        return Pace.allCases
+            .compactMap { pace -> (pace: Pace, ground: Double)? in
+                guard let horse = horses.first(where: { $0.coat == pace.coat }) else { return nil }
+                let place = horse.now
+                let isNear = abs(x - place.x) < 150 * place.scale
+                    && y < place.ground + 16 && y > place.ground - 160 * place.scale
+                return isNear ? (pace, place.ground) : nil
+            }
+            .max { $0.ground < $1.ground }?.pace
+    }
 
     /// How much of the chart is standing, 0 to 1, for the number that counts with it.
     func progress(at time: Double) -> Double {
         // Leaving, the number holds what it said while it fades.
-        guard scene == .chart, !isStill else { return 1 }
-        let (first, last) = Self.landings(of: .bay)
-        return min(1, max(0, (time - sceneBegan - first) / (last - first)))
+        guard page == .chart, !isStill else { return 1 }
+        let (first, last) = Self.growthLands
+        return min(1, max(0, (time - chartBegan - first) / (last - first)))
     }
 
     func isSettled(at time: Double) -> Bool { progress(at: time) >= 1 }
+
+    // MARK: Where the horses go
+
+    private func target(for coat: Coat) -> Place {
+        let across = size.width / 393
+        let isYours = coat == plan.pace.coat
+        switch page {
+        case .welcome:
+            // The pack, all in sight, each with air round its head.
+            let fit = min(across, openGround / 474)
+            let down = openGround / 474
+            let (x, y, scale, haze): (Double, Double, Double, Double) = switch coat {
+            case .bay: (222, 474, 1.10, 0)
+            case .black: (118, 372, 0.84, 0.04)
+            case .chestnut: (290, 312, 0.72, 0.08)
+            case .grey: (106, 250, 0.62, 0.05)
+            case .palomino: (268, 206, 0.54, 0.10)
+            }
+            return Place(x: x * across, ground: y * down, scale: scale * fit, haze: haze)
+
+        case .pace:
+            let fit = min(across, askingGround / 443)
+            let down = askingGround / 443
+            if isYours { return Place(x: 200 * across, ground: askingGround, scale: 1.14 * fit, haze: 0) }
+            let waiting = Pace.allCases.filter { $0 != plan.pace }.map(\.coat)
+            if coat == waiting[0] { return Place(x: 280 * across, ground: 206 * down, scale: 0.56 * fit, haze: 0.16) }
+            if coat == waiting[1] { return Place(x: 112 * across, ground: 256 * down, scale: 0.62 * fit, haze: 0.12) }
+            return Place(x: -200 * across, ground: 230 * down, scale: 0.6 * fit, haze: 0.2)
+
+        case .amount:
+            let fit = min(across, askingGround / 443)
+            if isYours {
+                // The more a month, the bigger the horse.
+                return Place(x: 197 * across, ground: askingGround, scale: (0.42 + 1.06 * plan.amountShare) * fit, haze: 0)
+            }
+            return Place(x: -220 * across, ground: horseRow(coat) * askingGround / 443, scale: 0.55 * fit, haze: 0.2)
+
+        case .years, .chart:
+            let fit = min(across, askingGround / 443)
+            if isYours {
+                // Closer the longer it runs, its nose kept just inside the page.
+                let scale = (1.58 + 0.60 * plan.yearsShare) * fit
+                return Place(x: size.width - 10 - 132 * scale, ground: askingGround, scale: scale, haze: 0)
+            }
+            // The rest are still there at five years, and long gone by fifteen.
+            let order = Double(Coat.allCases.filter { $0 != plan.pace.coat }.firstIndex(of: coat) ?? 0)
+            let back = page == .chart ? 1.0 : min(1, plan.yearsShare / 0.4)
+            guard order < 2 else { return Place(x: -220 * across, ground: 190 * fit, scale: 0.42 * fit, haze: 0.2) }
+            return Place(
+                x: (64 + order * 128 - back * 330) * across, ground: (184 - order * 8) * askingGround / 443,
+                scale: 0.42 * fit, haze: 0.18)
+        }
+    }
+
+    private func horseRow(_ coat: Coat) -> Double { coat == .palomino || coat == .black ? 206 : 256 }
+
+    /// Everyone where the page wants them, at once.
+    private func settle() {
+        for index in horses.indices {
+            horses[index].now = target(for: horses[index].coat)
+            horses[index].speed = Place(x: 0, ground: 0, scale: 0, haze: 0)
+        }
+        ground = groundTarget
+    }
+
+    private var groundTarget: Double { page == .welcome || page == .chart ? openGround : askingGround }
+
+    private func advance(to time: Double) {
+        let step = min(0.05, max(0, time - lastTime))
+        lastTime = time
+        guard !isStill else { return settle() }
+        clock += step
+        // A sprung move, so a new answer half way through bends the path instead of restarting it.
+        let pull = page == .amount || page == .years ? 8.5 : 5.6
+        for index in horses.indices {
+            var horse = horses[index]
+            let rate = horse.coat == .black ? 1.16 : horse.coat == .palomino ? 0.86 : 1.0
+            horse.stride += step * rate / Self.strideTime
+            let goal = target(for: horse.coat)
+            horse.now.x = Self.spring(horse.now.x, &horse.speed.x, to: goal.x, pull: pull, step: step)
+            horse.now.ground = Self.spring(horse.now.ground, &horse.speed.ground, to: goal.ground, pull: pull, step: step)
+            horse.now.scale = Self.spring(horse.now.scale, &horse.speed.scale, to: goal.scale, pull: pull, step: step)
+            horse.now.haze = Self.spring(horse.now.haze, &horse.speed.haze, to: goal.haze, pull: pull, step: step)
+            horses[index] = horse
+        }
+        ground += (groundTarget - ground) * (1 - exp(-step * 6))
+
+        let wanted = switch page {
+        case .welcome, .pace: 1.0
+        case .amount: 1.1
+        case .years: 1.9
+        case .chart: 0.0
+        }
+        speed += (wanted - speed) * (1 - exp(-step / (wanted == 0 ? 0.5 : 0.3)))
+        if speed < 0.02, wanted == 0 { speed = 0 }
+        distance += step * speed * size.width * 1.09
+        let held = finger == nil ? 0.0 : 1.0
+        give += (held - give) * (1 - exp(-step / (finger == nil ? 0.16 : 0.07)))
+        if isErasing, time - enteredAt > Self.entrance { isErasing = false }
+    }
+
+    /// Critically damped: quick, and never past its place.
+    private static func spring(_ value: Double, _ speed: inout Double, to goal: Double, pull: Double, step: Double) -> Double {
+        speed += (pull * pull * (goal - value) - 2 * pull * speed) * step
+        return value + speed * step
+    }
+
+    /// Fast in, then holding its place.
+    private func entranceOffset(_ horse: Horse, at time: Double) -> Double {
+        guard !isStill else { return 0 }
+        let share = min(1, max(0, (time - enteredAt - horse.delay) / Self.entrance))
+        return -size.width * 1.15 * pow(1 - share, 3)
+    }
 
     // MARK: The picture
 
@@ -206,145 +365,151 @@ final class TileEngine {
         advance(to: time)
 
         var taken = [Bool](repeating: false, count: grid.columns * grid.rows)
-        let since = time - sceneBegan
+        let since = page == .chart ? time - chartBegan : 0
+        // Near horses first: they cover the ones behind.
+        let order = horses.indices.sorted { horses[$0].now.ground > horses[$1].now.ground }
 
-        if scene == .chart {
+        if page == .chart {
             drawFlights(since: since, into: &frame, taken: &taken)
             drawChart(since: since, time: time, erasedUpTo: nil, into: &frame, taken: &taken)
-            let last = columnLeaves.first?.max() ?? 0
-            if !isStill, since < max(last, columnLeaves.last?.max() ?? 0) {
-                drawHorses(since: since, into: &frame, taken: &taken)
-            }
-        } else {
-            drawHorses(since: since, into: &frame, taken: &taken)
-            if hasRun, !isStill, since < Self.entrance {
-                // The horse comes back over the chart, and the chart goes as its nose passes.
-                let nose = entranceOffset(since: since, delay: 0) + size.width * 0.96
-                drawChart(since: 99, time: time, erasedUpTo: nose, into: &frame, taken: &taken)
-            }
         }
+        for index in order {
+            draw(horses[index], at: time, since: since, into: &frame, taken: &taken)
+        }
+        for index in order {
+            drawShadow(horses[index], at: time, since: since, into: &frame, taken: &taken)
+        }
+        if isErasing, let yours = horses.first(where: { $0.coat == (page == .welcome ? .bay : plan.pace.coat) }) {
+            // The horses come back over the chart, and the chart goes as the nose passes.
+            let nose = yours.now.x + entranceOffset(yours, at: time) + 126 * yours.now.scale
+            drawChart(since: 99, time: time, erasedUpTo: nose, into: &frame, taken: &taken)
+        }
+        if page == .years { drawPosts(into: &frame, taken: &taken) }
         drawDashes(into: &frame, taken: taken)
         return frame
     }
 
-    private func advance(to time: Double) {
-        let step = min(0.05, max(0, time - lastTime))
-        lastTime = time
-        guard !isStill else { return }
-        stride += step / Self.strideTime
-        let wanted = scene == .running ? 1.0 : 0.0
-        speed += (wanted - speed) * (1 - exp(-step / (scene == .running ? 0.2 : 0.5)))
-        if speed < 0.02, wanted == 0 { speed = 0 }
-        distance += step * speed * size.width * 1.09
-        let held = finger == nil ? 0.0 : 1.0
-        give += (held - give) * (1 - exp(-step / (finger == nil ? 0.16 : 0.07)))
-    }
-
     // MARK: Horses
 
-    private static let nearGround = 0.556
-    private static let farGround = 0.296
-
-    private var horses: [Horse] {
-        let fit = min(size.width / 393, size.height / 852 * 1.02)
-        let near = 1.42 * fit
-        let far = 0.80 * fit
-        return [
-            Horse(coat: .bay, scale: near, groundRow: Int((size.height * Self.nearGround / grid.height).rounded()),
-                  left: (size.width - HorsePlates.width * near) / 2 + 3, phase: 0),
-            Horse(coat: .grey, scale: far, groundRow: Int((size.height * Self.farGround / grid.height).rounded()),
-                  left: size.width * 0.066 + sin(stride * Self.strideTime * 2 * .pi / 4.44) * 10, phase: 0.44),
-        ]
-    }
-
-    private func entranceOffset(since: Double, delay: Double) -> Double {
-        guard !isStill, scene == .running else { return 0 }
-        let share = min(1, max(0, (since - delay) / Self.entrance))
-        // Fast in, then holding its place: a long ease-out.
-        return -size.width * 1.08 * pow(1 - share, 3)
-    }
-
     private func pose(_ horse: Horse, back: Int = 0) -> Int {
-        guard !isStill else { return back == 0 ? 9 : 7 }
         let count = plates.poses
-        let now = Int(((stride + horse.phase) * Double(count)).rounded(.down))
+        let stride = isStill ? horse.stride + 0.6 : horse.stride
+        let now = Int((stride * Double(count)).rounded(.down))
         return ((now - back) % count + count) % count
     }
 
-    private func drawHorses(since: Double, into frame: inout TileFrame, taken: inout [Bool]) {
-        for (order, horse) in horses.enumerated() {
-            let offset = entranceOffset(since: since, delay: order == 0 ? 0 : 0.22)
-            draw(horse, order: order, offset: offset, since: since, into: &frame, taken: &taken)
-        }
+    /// Where a horse's drawing starts, swaying a little so the pack jostles.
+    private func left(of horse: Horse, at time: Double) -> Double {
+        let sway = isStill ? 0 : page == .welcome ? 11.0 : page == .pace ? 6 : 0
+        return horse.now.x - HorsePlates.width / 2 * horse.now.scale
+            + sin(clock * 0.9 + horse.sway) * sway + entranceOffset(horse, at: time)
+    }
+
+    private func columns(from left: Double, to right: Double) -> Range<Int> {
+        let first = max(0, Int((left / grid.width).rounded(.down)))
+        let last = min(grid.columns, Int((right / grid.width).rounded(.up)))
+        return first..<max(first, last)
     }
 
     private func draw(
-        _ horse: Horse, order: Int, offset: Double, since: Double,
+        _ horse: Horse, at time: Double, since: Double,
         into frame: inout TileFrame, taken: inout [Bool]
     ) {
-        let left = horse.left + offset
-        let top = Double(horse.groundRow) * grid.height - HorsePlates.ground * horse.scale
-        let wide = grid.width / horse.scale
-        let tall = grid.height / horse.scale
+        let isLeaving = page == .chart && horse.coat == plan.pace.coat
+        if isLeaving, isStill || since > 1.4 { return }
+        if page == .chart, !isLeaving, isStill || since > 1 { return }
+        let scale = horse.now.scale
+        let left = left(of: horse, at: time)
+        let top = horse.now.ground - HorsePlates.ground * scale
+        let wide = grid.width / scale
+        let tall = grid.height / scale
         let now = pose(horse)
-        let before = pose(horse, back: 2)
-        let isLeaving = scene == .chart && columnLeaves.count > order
         let firstRow = max(0, Int(top / grid.height) - 1)
-        let lastRow = min(grid.rows - 1, horse.groundRow + 4)
+        let lastRow = min(grid.rows - 1, Int(horse.now.ground / grid.height) + 1)
         guard firstRow <= lastRow else { return }
 
         for row in firstRow...lastRow {
-            for column in 0..<grid.columns {
+            for column in columns(from: left - grid.width, to: left + HorsePlates.width * scale + grid.width) {
                 let slot = row * grid.columns + column
                 if taken[slot] { continue }
-                if isLeaving, since >= columnLeaves[order][column] { continue }
+                if isLeaving, since >= leaving(column: column, row: row) { continue }
                 let x = grid.x(column)
                 let y = grid.y(row)
                 guard let (fromX, fromY) = partedByFinger(x, y) else { continue }
-                let unitX = (fromX - left) / horse.scale
-                let unitY = (fromY - top) / horse.scale
-
+                let unitX = (fromX - left) / scale
+                let unitY = (fromY - top) / scale
                 let cover = plates.average(.coverage, pose: now, x: unitX, y: unitY, width: wide, height: tall)
-                let black = cover > 0.02 ? plates.average(.points, pose: now, x: unitX, y: unitY, width: wide, height: tall) / cover : 0
+                guard cover > 0.06 else { continue }
+                // Even a sliver keeps the horse behind off this cell, so two coats never touch.
+                taken[slot] = true
+                let black = plates.average(.points, pose: now, x: unitX, y: unitY, width: wide, height: tall) / cover
                 if cover > (black > 0.5 ? 0.27 : 0.42) {
                     let light = plates.average(.light, pose: now, x: unitX, y: unitY, width: wide, height: tall) / cover
-                    frame.tiles.append(tile(column, row, x, y, coat: horse.coat, light: light, black: black, pose: now))
+                    frame.tiles.append(tile(
+                        column, row, x, y, coat: horse.coat, light: light, black: black, haze: horse.now.haze, pose: now))
+                    continue
+                }
+                guard cover > 0.1 else { continue }
+                // Loose characters where a tile is only partly horse; fewer along the back.
+                let chance = Grain.value(column, row, 20 + now)
+                if chance < (y < top + 75 * scale ? 0.2 : 0.42) {
+                    let character = chance < 0.05 ? "o" : chance < 0.32 ? "'" : "."
+                    frame.marks.append(.init(
+                        x: x, y: y, character: character.utf8.first!, isPale: horse.coat.isPale || horse.now.haze > 0.09))
+                }
+            }
+        }
+    }
+
+    /// The echo of the last strides behind a horse, and its shadow on the ground.
+    private func drawShadow(
+        _ horse: Horse, at time: Double, since: Double,
+        into frame: inout TileFrame, taken: inout [Bool]
+    ) {
+        if page == .chart, isStill || since > 0.5 { return }
+        let scale = horse.now.scale
+        let left = left(of: horse, at: time)
+        let top = horse.now.ground - HorsePlates.ground * scale
+        let groundRow = Int((horse.now.ground / grid.height).rounded())
+        let wide = grid.width / scale
+        let tall = grid.height / scale
+        let now = pose(horse)
+        let before = pose(horse, back: 2)
+        let isNear = scale > 0.95
+        let deep = isNear ? 4 : scale > 0.7 ? 2 : 1
+        let firstRow = max(0, Int(top / grid.height) - 1)
+        let lastRow = min(grid.rows - 1, groundRow + deep)
+        guard firstRow <= lastRow else { return }
+
+        for row in firstRow...lastRow {
+            for column in columns(from: left - 6 * grid.width, to: left + HorsePlates.width * scale) {
+                let slot = row * grid.columns + column
+                if taken[slot] { continue }
+                let x = grid.x(column)
+                let y = grid.y(row)
+                guard let (fromX, fromY) = partedByFinger(x, y) else { continue }
+                let echo = plates.average(
+                    .coverage, pose: before, x: (fromX - left) / scale + 4.2 * wide, y: (fromY - top) / scale,
+                    width: wide, height: tall)
+                if echo > 0.45 {
+                    let teal = Grain.value(column, row, 7) < 0.3
+                    frame.dots.append(.init(
+                        x: x, y: y, size: grid.width * 0.3,
+                        opacity: teal ? (isNear ? 0.6 : 0.35) : (isNear ? 0.34 : 0.2), isTeal: teal))
                     taken[slot] = true
                     continue
                 }
-                if cover > 0.1 {
-                    // Loose characters where a tile is only partly horse; fewer along the back.
-                    let chance = Grain.value(column, row, 20 + now)
-                    if chance < (y < top + 75 * horse.scale ? 0.2 : 0.42) {
-                        let character = chance < 0.05 ? "o" : chance < 0.32 ? "'" : "."
-                        frame.marks.append(.init(x: x, y: y, character: character.utf8.first!, coat: horse.coat))
-                        taken[slot] = true
-                        continue
-                    }
-                }
-                if cover < 0.05 {
-                    let echo = plates.average(
-                        .coverage, pose: before, x: unitX + 4.2 * wide, y: unitY, width: wide, height: tall)
-                    if echo > 0.45 {
-                        let teal = Grain.value(column, row, 7) < 0.3
-                        let strength = teal ? (order == 0 ? 0.6 : 0.35) : (order == 0 ? 0.34 : 0.2)
-                        frame.dots.append(.init(x: x, y: y, size: grid.width * 0.3, opacity: strength, isTeal: teal))
-                        taken[slot] = true
-                        continue
-                    }
-                }
-                let below = row - horse.groundRow
-                if below >= 1, below <= (order == 0 ? 4 : 2) {
-                    let spread = [0, 0.40, 0.46, 0.38, 0.22][below] * HorsePlates.width * horse.scale * 0.92
-                    let centre = left + HorsePlates.width / 2 * horse.scale - Double(below) * 3
-                    let away = abs(x - centre) / spread
-                    let chance = 1.15 * (1 - away * away * away) - 0.12 * Double(below)
-                    if away < 1, Grain.value(column, row, 13 + now / 2) < chance {
-                        frame.dots.append(.init(
-                            x: x, y: y, size: grid.width * (0.36 - 0.035 * Double(below)),
-                            opacity: (order == 0 ? 0.6 : 0.3) - 0.09 * Double(below), isTeal: false))
-                        taken[slot] = true
-                    }
+                let below = row - groundRow
+                guard below >= 1, below <= deep else { continue }
+                let spread = [0, 0.40, 0.46, 0.38, 0.22][below] * HorsePlates.width * scale * 0.92
+                let centre = left + HorsePlates.width / 2 * scale - Double(below) * 3
+                let away = abs(x - centre) / spread
+                let chance = 1.15 * (1 - away * away * away) - 0.12 * Double(below)
+                if away < 1, Grain.value(column, row, 13 + now / 2) < chance {
+                    frame.dots.append(.init(
+                        x: x, y: y, size: grid.width * (0.36 - 0.035 * Double(below)),
+                        opacity: (isNear ? 0.6 : 0.34) - 0.09 * Double(below), isTeal: false))
+                    taken[slot] = true
                 }
             }
         }
@@ -352,10 +517,11 @@ final class TileEngine {
 
     private func tile(
         _ column: Int, _ row: Int, _ x: Double, _ y: Double,
-        coat: Coat, light: Double, black: Double, pose: Int
+        coat: Coat, light: Double, black: Double, haze: Double, pose: Int
     ) -> TileFrame.Tile {
         var tone = (light - 0.10) * 1.5 + (Grain.value(column, row, pose) - 0.5) * 0.16
         tone = pow(min(1, max(0, tone)), 0.82)
+        tone += (1 - tone) * haze
         let odd = Grain.value(column * 7 + 1, row * 3 + 2, 3 + pose / 4)
         var colour = TilePalette.index(coat: coat, light: tone, points: black)
         if odd < 0.013 {
@@ -372,7 +538,7 @@ final class TileEngine {
         return set[Int(Grain.value(column, row, seed) * Double(set.count))]
     }
 
-    /// The herd makes room for a finger: cells near it show what was nearer to it, and the ones
+    /// The pack makes room for a finger: cells near it show what was nearer to it, and the ones
     /// under it show nothing.
     private func partedByFinger(_ x: Double, _ y: Double) -> (Double, Double)? {
         guard give > 0.01 else { return (x, y) }
@@ -388,22 +554,32 @@ final class TileEngine {
         return (centre.x + acrossX / away * source, centre.y + acrossY / away * source)
     }
 
-    // MARK: From horses to chart
+    // MARK: From your horse to the chart
+
+    /// When a cell of the horse lets go, after the tap: from the top, where the number is about to
+    /// stand, and from the back.
+    private func leaving(column: Int, row: Int) -> Double {
+        let along = Double(column) / Double(max(1, grid.columns - 1))
+        let first = askingGround * 0.25
+        let down = min(1, max(0, (grid.y(row) - first) / max(1, askingGround - first)))
+        return 0.03 + 0.34 * along + 0.46 * down + 0.10 * Grain.value(column, row, 62)
+    }
 
     private func landing(_ cell: Cell) -> Double {
-        let (first, last) = Self.landings(of: cell.coat)
+        let (first, last) = cell.isPaidIn ? Self.paidInLands : Self.growthLands
         return first + cell.along * (last - first)
     }
 
-    private func makeCells() -> [Cell] {
-        var cells: [Cell] = []
-        let years = Double(compounding.years)
-        let most = compounding.balance(afterYears: years)
+    private func buildChart() {
+        cells = []
+        let sums = plan.sums
+        let years = Double(sums.years)
+        let most = sums.balance(afterYears: years)
         for index in 0..<chart.columns {
             let along = Double(index) / Double(chart.columns - 1)
-            let year = max(years * along, 0.4)
-            let tall = max(1, Int((compounding.balance(afterYears: year) / most * Double(chart.tallest)).rounded()))
-            let paid = min(tall, max(1, Int((compounding.paidIn(afterYears: year) / most * Double(chart.tallest)).rounded())))
+            let year = max(years * along, years * 0.02)
+            let tall = max(1, Int((sums.balance(afterYears: year) / most * Double(chart.tallest)).rounded()))
+            let paid = min(tall, max(1, Int((sums.paidIn(afterYears: year) / most * Double(chart.tallest)).rounded())))
             let column = chart.firstColumn + index
             for step in 0..<tall {
                 let row = chart.baseRow - step
@@ -412,60 +588,51 @@ final class TileEngine {
                 let grain = Grain.value(column, row, 41) - 0.5
                 // Lit along its top edge, as the horses are along their backs.
                 let light = max(0.12, 0.90 - depth * (isPaid ? 0.055 : 0.085)) + grain * 0.30
-                let coat: Coat = isPaid ? .grey : .bay
+                let coat: Coat = isPaid ? .grey : plan.pace.coat
                 var colour = TilePalette.index(coat: coat, light: light, points: 0)
                 if Grain.value(column, row, 43) < 0.012 {
                     colour = TilePalette.oddIndex(coat: coat, Int(Grain.value(row, column, 44) * Double(TilePalette.oddCount)))
                 }
-                cells.append(Cell(column: column, row: row, coat: coat, along: along, colour: colour))
+                cells.append(Cell(column: column, row: row, isPaidIn: isPaid, along: along, colour: colour))
             }
         }
-        return cells
+        cellLands = cells.map { landing($0) }
     }
 
-    /// Pairs every tile of a horse with a place in the chart, left to right: the grey becomes
-    /// what you put in, the bay what it grew. The tail goes first and the head lands last.
+    /// Pairs the horse's tiles with places in the chart, left to right: some shed at once as what
+    /// you put in, then the horse itself becomes what it grew.
     private func prepareFlights(at time: Double) {
         flights = []
-        columnLeaves = [[Double]](repeating: [Double](repeating: 0, count: grid.columns), count: 2)
-        cellLands = cells.map { landing($0) }
-        guard !isStill, grid.columns > 0 else { return }
+        guard !isStill, grid.columns > 0, let yours = horses.first(where: { $0.coat == plan.pace.coat }) else { return }
+        var frame = TileFrame()
+        var taken = [Bool](repeating: false, count: grid.columns * grid.rows)
+        draw(yours, at: time, since: 0, into: &frame, taken: &taken)
+        let tiles = frame.tiles.sorted { ($0.x, $0.y) < ($1.x, $1.y) }
+        guard !tiles.isEmpty else { return }
 
-        for (order, horse) in horses.enumerated() {
-            var frame = TileFrame()
-            var taken = [Bool](repeating: false, count: grid.columns * grid.rows)
-            let offset = entranceOffset(since: time - sceneBegan, delay: order == 0 ? 0 : 0.22)
-            draw(horse, order: order, offset: offset, since: 0, into: &frame, taken: &taken)
-            let tiles = frame.tiles.sorted { ($0.x, $0.y) < ($1.x, $1.y) }
-            let places = cells.indices.filter { cells[$0].coat == horse.coat }
-            guard !tiles.isEmpty, !places.isEmpty else { continue }
-
-            var leaves = [Double](repeating: .infinity, count: grid.columns)
-            let count = max(tiles.count, places.count)
+        var first = [Double](repeating: .infinity, count: cells.count)
+        for isPaidIn in [true, false] {
+            let places = cells.indices.filter { cells[$0].isPaidIn == isPaidIn }
+            guard !places.isEmpty else { continue }
+            let count = isPaidIn ? places.count : max(tiles.count, places.count)
             for index in 0..<count {
                 let source = tiles[index * tiles.count / count]
                 let target = places[index * places.count / count]
-                let chance = Grain.value(index, order, 61)
-                let lands = landing(cells[target]) + (chance - 0.5) * 0.10
-                let left = max(0, lands - (horse.coat == .grey ? 0.40 : 0.50) - 0.2 * Grain.value(index, order, 62))
+                let seed = isPaidIn ? 1 : 0
+                let column = Int(source.x / grid.width)
+                let row = Int(source.y / grid.height)
+                let due = landing(cells[target]) + (Grain.value(index, seed, 61) - 0.5) * 0.10
+                let leaves = isPaidIn ? max(0, due - 0.42 - 0.12 * Grain.value(index, seed, 62)) : leaving(column: column, row: row)
+                let lands = max(due, leaves + 0.4)
                 flights.append(Flight(
                     fromX: source.x, fromY: source.y, colour: source.colour, target: target,
-                    leaves: left, lands: lands,
+                    leaves: leaves, lands: lands,
                     // Forward on the wind, and never up into the number.
-                    driftX: 20 + 60 * Grain.value(index, order, 63),
-                    driftY: horse.coat == .grey ? 30 * Grain.value(index, order, 64) : -8 - 46 * Grain.value(index, order, 64)))
-                let column = min(grid.columns - 1, max(0, Int((source.x - grid.left) / grid.width)))
-                leaves[column] = min(leaves[column], left)
+                    driftX: 14 + 46 * Grain.value(index, seed, 63),
+                    driftY: 24 * Grain.value(index, seed, 64)))
+                first[target] = min(first[target], lands)
             }
-            // Columns with only shadow or echo go with their neighbour on the left.
-            var last = 0.0
-            for column in leaves.indices {
-                if leaves[column] == .infinity { leaves[column] = last } else { last = leaves[column] }
-            }
-            columnLeaves[order] = leaves
         }
-        var first = [Double](repeating: .infinity, count: cells.count)
-        for flight in flights { first[flight.target] = min(first[flight.target], flight.lands) }
         for index in cells.indices where first[index] < .infinity { cellLands[index] = first[index] }
     }
 
@@ -473,17 +640,19 @@ final class TileEngine {
         for (index, flight) in flights.enumerated() where since >= flight.leaves && since < flight.lands {
             let share = (since - flight.leaves) / (flight.lands - flight.leaves)
             let eased = share * share * (3 - 2 * share)
+            // It drops before it travels, so the top of the page clears first.
+            let falls = 1 - (1 - share) * (1 - share)
             let target = cells[flight.target]
             let lift = 4 * share * (1 - share)
             let x = flight.fromX + (grid.x(target.column) - flight.fromX) * eased + flight.driftX * lift
-            let y = flight.fromY + (grid.y(target.row) - flight.fromY) * eased + flight.driftY * lift
-            let column = Int(((x - grid.left) / grid.width).rounded(.down))
+            let y = flight.fromY + (grid.y(target.row) - flight.fromY) * falls + flight.driftY * lift
+            let column = Int((x / grid.width).rounded(.down))
             let row = Int((y / grid.height).rounded(.down))
             guard column >= 0, row >= 0, column < grid.columns, row < grid.rows else { continue }
             let slot = row * grid.columns + column
             if taken[slot] { continue }
             taken[slot] = true
-            let colour = share < 0.6 ? flight.colour : target.colour
+            let colour = share < 0.55 ? flight.colour : target.colour
             frame.tiles.append(.init(
                 x: grid.x(column), y: grid.y(row), colour: colour,
                 character: character(for: colour, index, row, 11), isInked: false))
@@ -504,7 +673,7 @@ final class TileEngine {
             let y = grid.y(cell.row)
             if let scrub, cell.along > scrub + 0.0001 {
                 frame.dots.append(.init(
-                    x: x, y: y, size: grid.width * 0.3, opacity: cell.coat == .bay ? 0.42 : 0.26, isTeal: false))
+                    x: x, y: y, size: grid.width * 0.3, opacity: cell.isPaidIn ? 0.26 : 0.42, isTeal: false))
                 continue
             }
             // A character changes now and then, so the chart isn't a picture.
@@ -518,21 +687,47 @@ final class TileEngine {
 
     // MARK: Ground going by
 
+    /// A post for every year, counted off behind the horse: up to the years chosen, then again.
+    private func drawPosts(into frame: inout TileFrame, taken: inout [Bool]) {
+        let spacing = 34
+        let run = isStill ? 8 : Int(distance * 0.42 / grid.width)
+        let boardRow = Int((askingGround * 0.31 / grid.height).rounded())
+        let groundRow = Int((askingGround / grid.height).rounded())
+        let first = run / spacing
+        for post in first...(first + grid.columns / spacing + 1) {
+            let column = post * spacing - run + 8
+            let year = post % plan.years + 1
+            let text = Array(" \(year) ".utf8)
+            for (offset, character) in text.enumerated() {
+                let at = column - text.count / 2 + offset
+                guard at >= 0, at < grid.columns, !taken[boardRow * grid.columns + at] else { continue }
+                taken[boardRow * grid.columns + at] = true
+                let colour = TilePalette.index(coat: .grey, light: 0.12, points: 0)
+                frame.tiles.append(.init(x: grid.x(at), y: grid.y(boardRow), colour: colour, character: character, isInked: false))
+            }
+            guard column >= 0, column < grid.columns, boardRow < groundRow else { continue }
+            for row in (boardRow + 1)..<groundRow where !taken[row * grid.columns + column] {
+                taken[row * grid.columns + column] = true
+                frame.dots.append(.init(x: grid.x(column), y: grid.y(row), size: grid.width * 0.3, opacity: 0.4, isTeal: false))
+            }
+        }
+    }
+
     private func drawDashes(into frame: inout TileFrame, taken: [Bool]) {
-        let ground = Int((size.height * Self.nearGround / grid.height).rounded())
+        let groundRow = Int((ground / grid.height).rounded())
         let run = distance / grid.width
         let firstRow = Int((size.height * 0.122 / grid.height).rounded(.up))
-        // The chart keeps the ground under it, and clears the air for the number above.
-        let air = scene == .running ? speed : speed * speed
-        for row in firstRow..<min(grid.rows, ground + 9) {
-            let isGround = row >= ground
+        // The chart keeps the air clear for the number above it.
+        let still = min(1, speed)
+        for row in firstRow..<min(grid.rows, groundRow + (page == .welcome ? 9 : page == .chart ? 1 : 5)) {
+            let isGround = row >= groundRow
             for column in 0..<grid.columns where !taken[row * grid.columns + column] {
                 let along = Int((Double(column) + run * (isGround ? 1 : 0.35)).rounded(.down))
                 let clump = 0.5 + 0.5 * sin(Double(along) * 0.061 + Double(row) * 0.37)
                     * sin(Double(along) * 0.027 - Double(row) * 0.21 + 2)
                 let chance = isGround
-                    ? 0.30 * max(0, clump - 0.3) * (1 - Double(row - ground) / 9) * (scene == .running ? 1 : speed)
-                    : 0.42 * max(0, clump - 0.72) * air
+                    ? 0.30 * max(0, clump - 0.3) * (1 - Double(row - groundRow) / 9) * still
+                    : 0.42 * max(0, clump - (page == .years ? 0.62 : 0.74)) * still * still
                 if Grain.value(along, row, 31) < chance {
                     frame.dashes.append(.init(x: grid.x(column), y: grid.y(row)))
                 }

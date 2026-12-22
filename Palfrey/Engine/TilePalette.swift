@@ -29,10 +29,17 @@ struct RGB: Equatable, Sendable {
 }
 
 enum Coat: Int, CaseIterable, Sendable {
-    /// Brown, with black legs, mane and tail. The growth, once it's a chart.
+    /// Brown, with black legs, mane and tail.
     case bay
-    /// The paler horse further off. The money you put in.
+    /// In the pack; and in the chart, the money you put in, whichever horse is yours.
     case grey
+    case black
+    case chestnut
+    /// Gold, with a cream mane and tail.
+    case palomino
+
+    /// The loose characters at a pale horse's edges are paler too.
+    var isPale: Bool { self == .grey || self == .palomino }
 }
 
 /// Every colour a tile can be, worked out once: a coat's light in steps, by how much of the tile
@@ -57,15 +64,15 @@ struct TilePalette: Sendable {
             for point in 0..<Self.pointSteps {
                 for step in 0..<Self.lightSteps {
                     let light = Double(step) / Double(Self.lightSteps - 1)
-                    let body = Self.ramp(coat == .bay ? Self.bay : Self.grey, light)
-                    let points = Self.ramp(coat == .bay ? Self.bayPoints : Self.greyPoints, light)
+                    let body = Self.ramp(Self.body(of: coat), light)
+                    let points = Self.ramp(Self.points(of: coat), light)
                     tiles.append(body.mixed(with: points, Double(point) / Double(Self.pointSteps - 1)))
                 }
             }
         }
         for coat in Coat.allCases {
             for odd in Self.odd {
-                tiles.append(odd.mixed(with: white, coat == .bay ? 0.05 : 0.35))
+                tiles.append(odd.mixed(with: white, coat.isPale ? 0.35 : 0.05))
             }
         }
         self.tiles = tiles
@@ -107,6 +114,56 @@ struct TilePalette: Sendable {
     private static let greyPoints: [Stop] = [
         (0, RGB(0x3A3D45)), (0.5, RGB(0x777B84)), (1, RGB(0xB4B7BC)),
     ]
+
+    private static let black: [Stop] = [
+        (0, RGB(0x08090B)), (0.25, RGB(0x1C1E23)), (0.5, RGB(0x3B3F47)), (0.72, RGB(0x71767F)),
+        (0.88, RGB(0xB2B6BC)), (1, RGB(0xDADCDF)),
+    ]
+    private static let chestnut: [Stop] = [
+        (0, RGB(0x2A110A)), (0.2, RGB(0x5B2615)), (0.42, RGB(0x84401F)), (0.64, RGB(0xA2592F)),
+        (0.82, RGB(0xC58E68)), (1, RGB(0xE6CDBB)),
+    ]
+    private static let chestnutPoints: [Stop] = [
+        (0, RGB(0x2A110A)), (0.4, RGB(0x6E3019)), (0.75, RGB(0xA96A49)), (1, RGB(0xD8B7A3)),
+    ]
+    private static let palomino: [Stop] = [
+        (0, RGB(0x5C3D16)), (0.25, RGB(0x8F6526)), (0.5, RGB(0xBD9047)), (0.72, RGB(0xD9BB84)),
+        (0.88, RGB(0xE9DABD)), (1, RGB(0xF1EADC)),
+    ]
+    private static let palominoPoints: [Stop] = [
+        (0, RGB(0x86785F)), (0.45, RGB(0xB5A88F)), (0.8, RGB(0xD6CDBB)), (1, RGB(0xEAE5DA)),
+    ]
+
+    private static func body(of coat: Coat) -> [Stop] {
+        switch coat {
+        case .bay: bay
+        case .grey: grey
+        case .black: black
+        case .chestnut: chestnut
+        case .palomino: palomino
+        }
+    }
+
+    private static func points(of coat: Coat) -> [Stop] {
+        switch coat {
+        case .bay: bayPoints
+        case .grey: greyPoints
+        case .black: black
+        case .chestnut: chestnutPoints
+        case .palomino: palominoPoints
+        }
+    }
+
+    /// A coat's plain colour, for a swatch.
+    static func swatch(of coat: Coat) -> RGB {
+        ramp(body(of: coat), coat == .black ? 0.42 : 0.55)
+    }
+
+    /// The same colour a little lighter and darker, for a run of plain tiles.
+    static func swatches(of coat: Coat) -> [RGB] {
+        let middle = coat == .black ? 0.36 : 0.52
+        return [0, 0.05, -0.06, 0.10, -0.02].map { ramp(body(of: coat), middle + $0) }
+    }
 
     private static func ramp(_ stops: [Stop], _ value: Double) -> RGB {
         for index in 1..<stops.count where value <= stops[index].at {

@@ -5,8 +5,17 @@ enum Theme {
     static let page = Color(red: 253 / 255, green: 253 / 255, blue: 252 / 255)
     static let ink = Color(red: 20 / 255, green: 16 / 255, blue: 14 / 255)
     static let quiet = Color(red: 102 / 255, green: 98 / 255, blue: 94 / 255)
-    static let growth = Color(red: 148 / 255, green: 119 / 255, blue: 95 / 255)
-    static let paidIn = Color(red: 163 / 255, green: 167 / 255, blue: 173 / 255)
+    static let hairline = Color(red: 222 / 255, green: 219 / 255, blue: 215 / 255)
+    /// The page's small squares.
+    static let dot = Color(red: 66 / 255, green: 60 / 255, blue: 56 / 255).opacity(0.42)
+
+    static func swatch(_ coat: Coat) -> Color { Color(TilePalette.swatch(of: coat)) }
+}
+
+extension Color {
+    init(_ rgb: RGB) {
+        self.init(red: rgb.red, green: rgb.green, blue: rgb.blue)
+    }
 }
 
 /// Geist for words, Geist Mono for the tiles' characters (both under the Open Font License).

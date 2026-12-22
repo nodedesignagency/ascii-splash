@@ -22,8 +22,8 @@ private final class TileInk {
     private let tiles: [CGColor]
     private let characters: [CGColor]
     private let ink = CGColor(srgbRed: 20 / 255, green: 16 / 255, blue: 14 / 255, alpha: 1)
-    private let bayMark = CGColor(srgbRed: 42 / 255, green: 37 / 255, blue: 34 / 255, alpha: 1)
-    private let greyMark = CGColor(srgbRed: 138 / 255, green: 141 / 255, blue: 147 / 255, alpha: 1)
+    private let darkMark = CGColor(srgbRed: 42 / 255, green: 37 / 255, blue: 34 / 255, alpha: 1)
+    private let paleMark = CGColor(srgbRed: 138 / 255, green: 141 / 255, blue: 147 / 255, alpha: 1)
     private var printed: (width: Double, tile: CTFont, mark: CTFont)?
     private var glyphs = [CGGlyph](repeating: 0, count: 128)
 
@@ -84,19 +84,19 @@ private final class TileInk {
             pale[index].draw(characters[index], font: fonts.tile, in: canvas)
         }
         inked.draw(ink, font: fonts.tile, in: canvas)
-        var bay = Line()
-        var grey = Line()
+        var dark = Line()
+        var light = Line()
         for mark in frame.marks {
             let glyph = glyphs[Int(mark.character) & 127]
             let spot = position(x: mark.x, y: mark.y, font: fonts.mark, height: height)
-            if mark.coat == .bay {
-                bay.add(glyph, at: spot)
+            if !mark.isPale {
+                dark.add(glyph, at: spot)
             } else {
-                grey.add(glyph, at: spot)
+                light.add(glyph, at: spot)
             }
         }
-        bay.draw(bayMark, font: fonts.mark, in: canvas)
-        grey.draw(greyMark, font: fonts.mark, in: canvas)
+        dark.draw(darkMark, font: fonts.mark, in: canvas)
+        light.draw(paleMark, font: fonts.mark, in: canvas)
         canvas.restoreGState()
     }
 

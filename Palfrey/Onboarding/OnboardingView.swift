@@ -1,0 +1,562 @@
+import SwiftUI
+
+/// Five pages over one pack of horses drawn in small tiles: the welcome, a pace, an amount, a
+/// number of years, and what they add up to. The horse you pick grows with your answers, and in
+/// the end it turns into the chart.
+struct OnboardingView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        // A fresh stage if the setting changes, so motion never outlives it.
+        OnboardingStage(isStill: reduceMotion)
+            .id(reduceMotion)
+            // The words share the page with a drawing; past this they'd cover it.
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+}
+
+/// Holds the engine and its clock.
+@MainActor
+private final class Stage {
+    let engine: TileEngine
+    private var began: Date?
+
+    init(isStill: Bool) {
+        guard let url = Bundle.main.url(forResource: "horse", withExtension: "bin"),
+              let data = try? Data(contentsOf: url),
+              let plates = HorsePlates(data: data)
+        else { fatalError("horse.bin is missing from the app, or isn't the file tools/horse makes") }
+        engine = TileEngine(plates: plates, isStill: isStill)
+    }
+
+    func time(at date: Date) -> Double {
+        if began == nil { began = date }
+        return date.timeIntervalSince(began ?? date)
+    }
+}
+
+@MainActor
+private struct OnboardingStage: View {
+    let isStill: Bool
+
+    @State private var stage: Stage
+    @State private var page: Page
+    @State private var plan = Plan()
+    @State private var hasArrived = false
+    /// They've been to the end, so the next Get started asks everything afresh.
+    @State private var hasFinished = false
+    @State private var landed = 0
+    /// The share of the chart under the finger, or nil when nobody is touching it.
+    @State private var scrub: Double?
+    /// The room the tallest question needs above the button, growing with the text size.
+    @ScaledMetric private var questionHeight: CGFloat = 170
+
+    init(isStill: Bool) {
+        self.isStill = isStill
+        _stage = State(initialValue: Stage(isStill: isStill))
+        let opens: Page = switch ProcessInfo.processInfo.environment["PALFREY_OPEN"] {
+        case "pace": .pace
+        case "amount": .amount
+        case "years", "chart": .years
+        default: .welcome
+        }
+        _page = State(initialValue: opens)
+    }
+
+    private var sums: Compounding { plan.sums }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let insets = proxy.safeAreaInsets
+            let size = CGSize(
+                width: proxy.size.width + insets.leading + insets.trailing,
+                height: proxy.size.height + insets.top + insets.bottom)
+            ZStack(alignment: .top) {
+                WovenPage()
+                tiles(size: size, bottom: insets.bottom)
+                topBar(top: insets.top)
+                chartWords(size: size)
+                foot(bottom: insets.bottom)
+            }
+            .frame(width: size.width, height: size.height)
+            // Out from the safe area to the screen's own edges.
+            .offset(x: -insets.leading, y: -insets.top)
+        }
+        .background(Theme.page.ignoresSafeArea())
+        .foregroundStyle(Theme.ink)
+        .sensoryFeedback(.impact(weight: .light), trigger: page)
+        .sensoryFeedback(.impact(weight: .medium), trigger: landed)
+        .sensoryFeedback(.selection, trigger: plan)
+        .sensoryFeedback(.selection, trigger: scrubbedYear)
+        .task {
+            hasArrived = true
+            guard ProcessInfo.processInfo.environment["PALFREY_OPEN"] == "chart" else { return }
+            try? await Task.sleep(for: .seconds(1.6))
+            if page == .years { page = .chart }
+        }
+        .task(id: page) {
+            guard page == .chart, !isStill else { return }
+            // Cancelled if they go back before the last tile is down.
+            guard (try? await Task.sleep(for: .seconds(TileEngine.growthLands.last))) != nil else { return }
+            landed += 1
+        }
+    }
+
+    // MARK: The drawing
+
+    private func tiles(size: CGSize, bottom: CGFloat) -> some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: isStill)) { timeline in
+            TilePage(frame: picture(at: timeline.date, size: size, bottom: bottom, page: page, plan: plan, scrub: scrub))
+        }
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { drag in touch(drag.location, width: size.width) }
+                .onEnded { drag in letGo(drag) }
+        )
+        .accessibilityElement()
+        .accessibilityLabel(Text(verbatim: drawingLabel))
+        .accessibilityValue(Text(verbatim: page == .chart ? spoken(years: Double(plan.years) * (scrub ?? 1)) : ""))
+        .accessibilityAdjustableAction { direction in
+            guard page == .chart else { return }
+            let step = 1 / Double(plan.years)
+            let now = scrub ?? 1
+            switch direction {
+            case .increment: scrub = min(1, now + step)
+            case .decrement: scrub = max(step, now - step)
+            @unknown default: break
+            }
+        }
+    }
+
+    /// The engine is told what the page shows on every frame, so there's one truth: this view's.
+    private func picture(at date: Date, size: CGSize, bottom: CGFloat, page: Page, plan: Plan, scrub: Double?) -> TileFrame {
+        let time = stage.time(at: date)
+        let room = bottom + 205 + questionHeight
+        stage.engine.layOut(width: Double(size.width), height: Double(size.height), askingRoom: Double(room))
+        stage.engine.show(page, plan: plan, at: time)
+        stage.engine.scrub = page == .chart ? scrub : nil
+        return stage.engine.frame(at: time)
+    }
+
+    private func touch(_ point: CGPoint, width: CGFloat) {
+        guard page == .chart else {
+            stage.engine.touch(x: Double(point.x), y: Double(point.y))
+            return
+        }
+        guard stage.engine.isSettled(at: stage.time(at: .now)) else { return }
+        let chart = stage.engine.chart
+        let column = Double(width) / Double(max(1, stage.engine.grid.columns))
+        let share = (Double(point.x) / column - Double(chart.firstColumn) - 0.5) / Double(chart.columns - 1)
+        scrub = min(1, max(0.05, share))
+    }
+
+    private func letGo(_ drag: DragGesture.Value) {
+        stage.engine.letGo()
+        scrub = nil
+        let isTap = abs(drag.translation.width) < 10 && abs(drag.translation.height) < 10
+        guard page == .pace, isTap else { return }
+        // The horses are buttons too.
+        if let pace = stage.engine.pace(atX: Double(drag.location.x), y: Double(drag.location.y)) {
+            plan.pace = pace
+        }
+    }
+
+    private var scrubbedYear: Int? {
+        scrub.map { Int(($0 * Double(plan.years)).rounded()) }
+    }
+
+    private var drawingLabel: String {
+        switch page {
+        case .welcome: "Five horses galloping, drawn in small tiles"
+        case .pace: "Three horses galloping, the \(plan.pace.name.lowercased()) one in front"
+        case .amount: "Your horse galloping. It grows with the amount"
+        case .years: "Your horse galloping, close up"
+        case .chart: "Growth over \(plan.years) years"
+        }
+    }
+
+    // MARK: The top
+
+    private func topBar(top: CGFloat) -> some View {
+        ZStack {
+            Text(verbatim: "Palfrey")
+                .font(.custom(Typeface.medium, size: 17, relativeTo: .headline))
+                .kerning(-0.34)
+                .accessibilityAddTraits(.isHeader)
+                .shown(page == .welcome, after: wait(0.16))
+            steps
+                .shown(page != .welcome, after: wait(0.16))
+            HStack {
+                Button {
+                    goBack()
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 18, weight: .medium))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityLabel("Back")
+                Spacer()
+            }
+            .padding(.leading, 6)
+            .shown(page != .welcome, after: wait(0.16))
+        }
+        .frame(height: 44)
+        .padding(.top, max(top, 20) - 6)
+    }
+
+    /// How far along you are: a tile for each page done, a small square for each to come.
+    private var steps: some View {
+        HStack(spacing: 8) {
+            ForEach(1..<Page.allCases.count, id: \.self) { step in
+                let isDone = step <= max(1, page.rawValue)
+                Rectangle()
+                    .fill(isDone ? Theme.ink : Theme.dot)
+                    .frame(width: isDone ? 8 : 2.5, height: isDone ? 12 : 2.5)
+                    .frame(width: 8, height: 12)
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel(Text(verbatim: "Step \(max(1, page.rawValue)) of \(Page.allCases.count - 1)"))
+    }
+
+    // MARK: The foot
+
+    private func foot(bottom: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            ZStack(alignment: .bottom) {
+                Color.clear.allowsHitTesting(false)
+                welcomeWords
+                    .padding(.bottom, 8)
+                    .shown(page == .welcome, after: wait(0.5))
+                paceQuestion
+                    .shown(page == .pace, after: wait(0.16))
+                amountQuestion
+                    .shown(page == .amount, after: wait(0.16))
+                yearsQuestion
+                    .shown(page == .years, after: wait(0.16))
+            }
+            .padding(.bottom, 28)
+
+            Button {
+                goOn()
+            } label: {
+                Text(verbatim: buttonWords)
+                    .font(.custom(Typeface.medium, size: 17, relativeTo: .headline))
+                    .kerning(-0.17)
+                    .monospacedDigit()
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: 54)
+                    .background(Theme.ink, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+            .buttonStyle(PressStyle())
+            .padding(.horizontal, 20)
+            .padding(.bottom, 8)
+
+            Button {} label: {
+                Text(verbatim: "I have an account")
+                    .font(.custom(Typeface.medium, size: 15, relativeTo: .subheadline))
+                    .kerning(-0.15)
+                    .frame(minHeight: 44)
+                    .padding(.horizontal, 20)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle())
+            .shown(page == .welcome, after: wait(0.16))
+        }
+        .padding(.bottom, bottom + 16)
+    }
+
+    private var buttonWords: String {
+        switch page {
+        case .welcome: "Get started"
+        case .pace, .amount, .years: "Continue"
+        case .chart: "Start with \(money(plan.monthly)) a month"
+        }
+    }
+
+    private var welcomeWords: some View {
+        VStack(spacing: 10) {
+            Text(verbatim: "Let it run.")
+                .font(.custom(Typeface.light, size: 60, relativeTo: .largeTitle))
+                .kerning(-3.3)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .accessibilityAddTraits(.isHeader)
+                .arriving(hasArrived, still: isStill, after: 0.75)
+            Text(verbatim: "Automatic investing, from $5 a month.")
+                .font(.custom(Typeface.regular, size: 16, relativeTo: .callout))
+                .kerning(-0.16)
+                .foregroundStyle(Theme.quiet)
+                .arriving(hasArrived, still: isStill, after: 0.87)
+        }
+        .padding(.horizontal, 20)
+        .allowsHitTesting(false)
+    }
+
+    private var paceQuestion: some View {
+        VStack(spacing: 0) {
+            title("Pick your pace.")
+            Text(verbatim: plan.pace.line)
+                .font(.custom(Typeface.regular, size: 16, relativeTo: .callout))
+                .kerning(-0.16)
+                .foregroundStyle(Theme.quiet)
+                .padding(.top, 6)
+            HStack(spacing: 8) {
+                ForEach(Pace.allCases, id: \.self) { pace in
+                    paceButton(pace)
+                }
+            }
+            .padding(.top, 20)
+        }
+        .padding(.horizontal, 20)
+    }
+
+    private func paceButton(_ pace: Pace) -> some View {
+        let isPicked = plan.pace == pace
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        return Button {
+            plan.pace = pace
+        } label: {
+            HStack(spacing: 8) {
+                // One tile, in the horse's own colour.
+                Rectangle()
+                    .fill(Theme.swatch(pace.coat))
+                    .frame(width: 8, height: 12)
+                Text(verbatim: pace.name)
+                    .font(.custom(Typeface.medium, size: 15, relativeTo: .subheadline))
+                    .kerning(-0.15)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: 48)
+            .background(Theme.page, in: shape)
+            .overlay {
+                shape.strokeBorder(isPicked ? Theme.ink : Theme.hairline, lineWidth: isPicked ? 1.5 : 1)
+            }
+            .contentShape(shape)
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityHint(Text(verbatim: pace.line))
+        .accessibilityAddTraits(isPicked ? .isSelected : [])
+    }
+
+    private var amountQuestion: some View {
+        VStack(spacing: 0) {
+            title("How much a month?")
+            answer(money(plan.monthly))
+            TileSlider(
+                share: $plan.amountShare, coat: plan.pace.coat,
+                label: "Amount a month", value: money(plan.monthly),
+                onStep: { up in plan.stepAmount(up: up) })
+            ends("$5", "$500")
+        }
+    }
+
+    private var yearsQuestion: some View {
+        VStack(spacing: 0) {
+            title("For how long?")
+            answer("\(plan.years) years")
+            TileSlider(
+                share: $plan.yearsShare, coat: plan.pace.coat,
+                label: "Years", value: "\(plan.years) years",
+                onStep: { up in plan.stepYears(up: up) })
+            ends("\(Plan.spans.lowerBound) years", "\(Plan.spans.upperBound) years")
+        }
+    }
+
+    private func title(_ words: String) -> some View {
+        Text(verbatim: words)
+            .font(.custom(Typeface.light, size: 34, relativeTo: .title))
+            .kerning(-1.53)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .accessibilityAddTraits(.isHeader)
+            .allowsHitTesting(false)
+    }
+
+    private func answer(_ words: String) -> some View {
+        Text(verbatim: words)
+            .font(.custom(Typeface.light, size: 56, relativeTo: .largeTitle))
+            .kerning(-2.8)
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .allowsHitTesting(false)
+            // The slider under it says the same.
+            .accessibilityHidden(true)
+    }
+
+    private func ends(_ low: String, _ high: String) -> some View {
+        HStack {
+            Text(verbatim: low)
+            Spacer()
+            Text(verbatim: high)
+        }
+        .font(.custom(Typeface.regular, size: 13, relativeTo: .footnote))
+        .foregroundStyle(Theme.quiet)
+        .padding(.horizontal, 20)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    // MARK: The chart's words
+
+    private func chartWords(size: CGSize) -> some View {
+        let cell = TileGrid.fitting(width: Double(size.width), height: Double(size.height))
+        // Under the chart's last row, which stands where the welcome page's ground is.
+        let base = CGFloat((Double(size.height) * TileEngine.openGroundShare / cell.height).rounded() * cell.height)
+        return ZStack(alignment: .top) {
+            Color.clear
+            TimelineView(.animation(minimumInterval: 1.0 / 60, paused: isStill || page != .chart)) { timeline in
+                balance(years: years(at: timeline.date))
+            }
+            .padding(.top, size.height * 0.136)
+            .shown(page == .chart, after: wait(1.0))
+
+            TimelineView(.animation(minimumInterval: 1.0 / 60, paused: isStill || page != .chart)) { timeline in
+                breakdown(years: years(at: timeline.date))
+            }
+            .padding(.top, base + 8)
+            .padding(.horizontal, 20)
+            .shown(page == .chart, after: wait(0.35))
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func years(at date: Date) -> Double {
+        let standing = stage.engine.progress(at: stage.time(at: date))
+        return Double(plan.years) * min(standing, scrub ?? 1)
+    }
+
+    private func balance(years: Double) -> some View {
+        let whole = Int(years.rounded())
+        return VStack(spacing: 2) {
+            Text(verbatim: "\(money(plan.monthly)) a month, after \(whole) \(whole == 1 ? "year" : "years")")
+                .font(.custom(Typeface.regular, size: 16, relativeTo: .callout))
+                .kerning(-0.16)
+                .foregroundStyle(Theme.quiet)
+            Text(verbatim: money(sums.balance(afterYears: years)))
+                .font(.custom(Typeface.light, size: 64, relativeTo: .largeTitle))
+                .kerning(-3.2)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+        }
+        .monospacedDigit()
+        .padding(.horizontal, 20)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func breakdown(years: Double) -> some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(verbatim: "Today")
+                Spacer()
+                Text(verbatim: "\(plan.years) years")
+            }
+            .font(.custom(Typeface.regular, size: 13, relativeTo: .footnote))
+            .foregroundStyle(Theme.quiet)
+            .padding(.bottom, 20)
+
+            VStack(spacing: 10) {
+                row("Growth", sums.growth(afterYears: years), coat: plan.pace.coat)
+                row("You put in", sums.paidIn(afterYears: years), coat: .grey)
+            }
+            .padding(.bottom, 22)
+
+            Text(verbatim: "Assumes \(Int((sums.yearlyGrowth * 100).rounded()))% growth a year, compounded monthly. Returns aren’t guaranteed.")
+                .font(.custom(Typeface.regular, size: 13, relativeTo: .footnote))
+                .foregroundStyle(Theme.quiet)
+                .multilineTextAlignment(.center)
+                .lineSpacing(2)
+                .frame(maxWidth: 290)
+        }
+    }
+
+    private func row(_ name: String, _ amount: Double, coat: Coat) -> some View {
+        HStack(spacing: 10) {
+            // One tile, in the colour it has in the chart.
+            Rectangle()
+                .fill(Theme.swatch(coat))
+                .frame(width: 8, height: 12)
+            Text(verbatim: name)
+            Spacer()
+            Text(verbatim: money(amount))
+                .monospacedDigit()
+        }
+        .font(.custom(Typeface.regular, size: 16, relativeTo: .callout))
+        .kerning(-0.16)
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: Moving between pages
+
+    /// How long the next words wait for the last ones to go. Nothing waits when nothing moves.
+    private func wait(_ seconds: Double) -> Double { isStill ? 0 : seconds }
+
+    private func goOn() {
+        scrub = nil
+        if page == .welcome, hasFinished {
+            plan = Plan()
+            hasFinished = false
+        }
+        if page == .chart {
+            // Round to the start: there's no app behind this yet.
+            hasFinished = true
+            page = .welcome
+        } else {
+            page = Page(rawValue: page.rawValue + 1) ?? .welcome
+        }
+    }
+
+    private func goBack() {
+        scrub = nil
+        page = Page(rawValue: page.rawValue - 1) ?? .welcome
+    }
+
+    private func money(_ amount: Double) -> String {
+        amount.formatted(.currency(code: "USD").precision(.fractionLength(0)).locale(Locale(identifier: "en_US")))
+    }
+
+    private func spoken(years: Double) -> String {
+        "After \(Int(years.rounded())) years, \(money(sums.balance(afterYears: years)))"
+    }
+}
+
+/// Dims and gives a little under the finger.
+private struct PressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.8 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.16), value: configuration.isPressed)
+    }
+}
+
+private extension View {
+    /// Fades in after the last words have gone, and out at once.
+    func shown(_ isShown: Bool, after delay: Double) -> some View {
+        opacity(isShown ? 1 : 0)
+            .animation(isShown ? Motion.arrive(0.4, after: delay) : Motion.leave, value: isShown)
+            .allowsHitTesting(isShown)
+            .accessibilityHidden(!isShown)
+    }
+
+    /// Comes up into place once, as the app opens.
+    func arriving(_ hasArrived: Bool, still: Bool, after delay: Double) -> some View {
+        opacity(hasArrived ? 1 : 0)
+            .offset(y: hasArrived || still ? 0 : 12)
+            .animation(Motion.arrive(0.6, after: still ? 0 : delay), value: hasArrived)
+    }
+}
+
+#Preview("Onboarding") {
+    let _ = Typeface.register()
+    OnboardingView()
+}

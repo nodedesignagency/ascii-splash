@@ -8,7 +8,7 @@ struct PalfreyApp: App {
 
     var body: some Scene {
         WindowGroup {
-            WelcomeView()
+            OnboardingView()
                 .preferredColorScheme(.light)
         }
     }
