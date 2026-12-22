@@ -47,10 +47,10 @@ private final class TileInk {
             CGRect(x: dash.x - cell.width * 0.3, y: dash.y - 0.5, width: cell.width * 0.6, height: 1.1)
         })
         for dot in frame.dots {
-            if dot.isTeal {
-                canvas.setFillColor(red: 47 / 255, green: 125 / 255, blue: 112 / 255, alpha: CGFloat(dot.opacity))
-            } else {
-                canvas.setFillColor(red: 66 / 255, green: 60 / 255, blue: 56 / 255, alpha: CGFloat(dot.opacity))
+            switch dot.tint {
+            case .ink: canvas.setFillColor(red: 66 / 255, green: 60 / 255, blue: 56 / 255, alpha: CGFloat(dot.opacity))
+            case .teal: canvas.setFillColor(red: 47 / 255, green: 125 / 255, blue: 112 / 255, alpha: CGFloat(dot.opacity))
+            case .ember: canvas.setFillColor(red: 228 / 255, green: 100 / 255, blue: 29 / 255, alpha: CGFloat(dot.opacity))
             }
             canvas.fill(CGRect(x: dot.x - dot.size / 2, y: dot.y - dot.size / 2, width: dot.size, height: dot.size))
         }

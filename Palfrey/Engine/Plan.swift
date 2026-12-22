@@ -82,6 +82,15 @@ struct Plan: Equatable, Sendable {
         }
     }
 
+    /// The slider on this page is at its very end.
+    func isFull(on page: Page) -> Bool {
+        switch page {
+        case .amount: monthly >= Self.amounts.upperBound
+        case .years: years >= Self.spans.upperBound
+        case .welcome, .pace, .chart: false
+        }
+    }
+
     var sums: Compounding {
         Compounding(monthly: monthly, years: years, yearlyGrowth: pace.yearlyGrowth)
     }

@@ -49,6 +49,7 @@ struct TilePalette: Sendable {
     static let lightSteps = 24
     static let pointSteps = 5
     static let oddCount = 4
+    static let emberSteps = 12
 
     let tiles: [RGB]
     let characters: [RGB]
@@ -75,6 +76,9 @@ struct TilePalette: Sendable {
                 tiles.append(odd.mixed(with: white, coat.isPale ? 0.35 : 0.05))
             }
         }
+        for step in 0..<Self.emberSteps {
+            tiles.append(Self.ramp(Self.ember, Double(step) / Double(Self.emberSteps - 1)))
+        }
         self.tiles = tiles
         characters = tiles.map { tile in
             let light = tile.luminance
@@ -97,6 +101,17 @@ struct TilePalette: Sendable {
     static func oddIndex(coat: Coat, _ which: Int) -> Int {
         Coat.allCases.count * pointSteps * lightSteps + coat.rawValue * oddCount + which
     }
+
+    /// A slider at its end, and the horse with it: the only hot colour on the page.
+    static func emberIndex(light: Double) -> Int {
+        Coat.allCases.count * (pointSteps * lightSteps + oddCount)
+            + Int((min(1, max(0, light)) * Double(emberSteps - 1)).rounded())
+    }
+
+    private static let ember: [Stop] = [
+        (0, RGB(0x8A300C)), (0.3, RGB(0xC4460E)), (0.55, RGB(0xE4641D)), (0.75, RGB(0xF4964A)),
+        (0.9, RGB(0xFBC586)), (1, RGB(0xFDE3C0)),
+    ]
 
     private static let odd = [RGB(0x8482B6), RGB(0x2F7D70), RGB(0xC25562), RGB(0xD0793A)]
 
@@ -157,12 +172,6 @@ struct TilePalette: Sendable {
     /// A coat's plain colour, for a swatch.
     static func swatch(of coat: Coat) -> RGB {
         ramp(body(of: coat), coat == .black ? 0.42 : 0.55)
-    }
-
-    /// The same colour a little lighter and darker, for a run of plain tiles.
-    static func swatches(of coat: Coat) -> [RGB] {
-        let middle = coat == .black ? 0.36 : 0.52
-        return [0, 0.05, -0.06, 0.10, -0.02].map { ramp(body(of: coat), middle + $0) }
     }
 
     private static func ramp(_ stops: [Stop], _ value: Double) -> RGB {

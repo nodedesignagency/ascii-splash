@@ -6,10 +6,10 @@
 body{margin:0}#p{width:393px;height:852px;position:relative;overflow:hidden;background:#fdfdfc;font-family:G;color:#14100e;letter-spacing:-.01em}
 canvas,.c{position:absolute;inset:0;width:393px;height:852px}
 .a{position:absolute;left:0;right:0;text-align:center}
-.btn{position:absolute;left:20px;right:20px;top:694px;height:54px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-weight:500;font-size:17px;background:#14100e;color:#fff}
+.btn{position:absolute;left:20px;right:20px;top:758px;height:54px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-weight:500;font-size:17px;background:#14100e;color:#fff}
 .k{position:absolute;left:20px;right:20px;display:flex;justify-content:space-between;align-items:center;font-size:16px;font-variant-numeric:tabular-nums}
 i{display:inline-block;width:8px;height:12px;margin-right:10px}
-.q{position:absolute;left:20px;right:20px;bottom:186px;text-align:center}
+.q{position:absolute;left:20px;right:20px;bottom:122px;text-align:center}
 .t{font-weight:300;font-size:34px;line-height:40px;letter-spacing:-.045em}
 .n{font-weight:300;font-size:56px;line-height:62px;letter-spacing:-.05em;font-variant-numeric:tabular-nums}
 .g{color:#66625e}.e{display:flex;justify-content:space-between;font-size:13px;line-height:16px;color:#66625e}
@@ -17,25 +17,27 @@ i{display:inline-block;width:8px;height:12px;margin-right:10px}
 </style><div id=p><canvas id=c></canvas>
 <div class=a id=logo style="top:64px;font-weight:500;font-size:17px;letter-spacing:-.02em">Palfrey</div>
 <svg id=back style="position:absolute;left:20px;top:64px" width=12 height=20 fill=none stroke=#14100e stroke-width=2 stroke-linecap=round stroke-linejoin=round><path d="M10 2 2 10l8 8"/></svg>
-<div class=c id=w0><div class=a id=h style="top:556px;font-weight:300;font-size:60px;line-height:66px;letter-spacing:-.055em">Let it run.</div><div class="a g" id=s style="top:636px;font-size:16px">Automatic investing, from $5 a month.</div></div>
+<div class=c id=w0><div class=a id=h style="top:626px;font-weight:300;font-size:60px;line-height:66px;letter-spacing:-.055em">Let it run.</div><div class="a g" id=s style="top:702px;font-size:16px">Automatic investing, from $5 a month.</div></div>
 <div class=c id=w1><div class=q><div class=t>Pick your pace.</div><div class=g style="font-size:16px;line-height:20px;margin-top:6px" id=line></div><div class=pl id=pl><div><i></i>Steady</div><div><i></i>Balanced</div><div><i></i>Bold</div></div></div></div>
-<div class=c id=w2><div class=q><div class=t>How much a month?</div><div class=n id=m style="margin-top:4px"></div><div style="height:44px"></div><div class=e><span>$5</span><span>$500</span></div></div></div>
-<div class=c id=w3><div class=q><div class=t>For how long?</div><div class=n id=y style="margin-top:4px"></div><div style="height:44px"></div><div class=e><span>5 years</span><span>30 years</span></div></div></div>
+<div class=c id=w2><div class=q><div class=t>How much a month?</div><div class=n id=m style="margin-top:4px"></div><div style="height:52px"></div><div class=e><span>$5</span><span>$500</span></div></div></div>
+<div class=c id=w3><div class=q><div class=t>For how long?</div><div class=n id=y style="margin-top:4px"></div><div style="height:52px"></div><div class=e><span>5 years</span><span>30 years</span></div></div></div>
 <div class=c id=w4><div id=top><div class="a g" style="top:116px;font-size:16px" id=cap></div><div class=a id=n style="top:138px;font-weight:300;font-size:64px;line-height:70px;letter-spacing:-.05em;font-variant-numeric:tabular-nums"></div></div>
-<div class="k g" style="top:484px;font-size:13px"><span>Today</span><span id=yy></span></div>
-<div class=k style="top:530px"><span><i id=gi></i>Growth</span><span id=g></span></div>
-<div class=k style="top:562px"><span><i id=qi></i>You put in</span><span id=q></span></div>
-<div class="a g" style="top:624px;left:20px;right:20px;font-size:13px;line-height:18px" id=fine></div></div>
-<div class=btn id=b></div><div class=a id=l style="top:768px;font-weight:500;font-size:15px;color:#3a3531">I have an account</div></div>
+<div class="k g" style="top:541px;font-size:13px"><span>Today</span><span id=yy></span></div>
+<div class=k style="top:577px"><span><i id=gi></i>Growth</span><span id=g></span></div>
+<div class=k style="top:607px"><span><i id=qi></i>You put in</span><span id=q></span></div>
+<div class="a g" style="top:653px;left:20px;right:20px;font-size:13px;line-height:18px" id=fine></div></div>
+<div class=btn id=b></div><div id=l style="position:absolute;right:20px;top:65px;font-weight:500;font-size:15px">Log in</div></div>
 <script>
 const D=+(new URLSearchParams(location.search).get('d')||2),cv=document.getElementById('c'),c=cv.getContext('2d'),$=i=>document.getElementById(i);cv.width=393*D;cv.height=852*D;c.scale(D,D);
 const page=document.createElement('canvas');page.width=cv.width;page.height=cv.height;{const g=page.getContext('2d');g.scale(D,D);let s=7;const r=()=>(s=s*16807%2147483647)/2147483647;for(let i=0;i<197;i++){g.fillStyle=`rgba(60,50,45,${.008+.03*r()**2})`;g.fillRect(i*2,0,.5,852)}for(let i=0;i<213;i++){g.fillStyle=`rgba(60,50,45,${.02*r()**2})`;g.fillRect(0,i*4,393,.5)}}
 let R;const usd=v=>'$'+Math.round(v).toLocaleString('en-US'),out=u=>1-(1-Math.min(1,Math.max(0,u)))**4;
-const slider=(share,coat,a)=>{const w=R.w,n=54,at=Math.round(share*(n-1)),y=624;c.globalAlpha=a;for(let i=0;i<n;i++){const x=(3+i+.5)*w;if(i==at){c.fillStyle='#14100e';c.beginPath();c.roundRect(x-3,y-17,6,34,3);c.fill()}else for(const r of[-1,1]){const yy=y+r*R.h/2;if(i<at){c.fillStyle=R.bars[coat][(i*7+(r>0?3:0)*5+i*i)%5];c.fillRect(x-w/2+.4,yy-R.h/2+.45,w-.8,R.h-.9)}else{c.fillStyle='rgba(66,60,56,.42)';c.fillRect(x-w*.15,yy-w*.15,w*.3,w*.3)}}}c.globalAlpha=1};
+const tilesOf=(q,dy)=>{const w=R.w,h=R.h;c.font=`${w*1.36}px GM`;for(let k=0;k<q.length;k+=5){const[x,y,p,g,n]=q.slice(k,k+5);c.fillStyle=R.tiles[p];c.fillRect(x-w/2+.4,y+dy-h/2+.45,w-.8,h-.9);c.fillStyle=n?'#14100e':R.characters[p];c.fillText(String.fromCharCode(g),x,y+dy+.3)}};
+const mixc=(a,b,t)=>`rgb(${a.map((v,i)=>v+(b[i]-v)*t|0)})`;
+const slider=(f,share,a)=>{const w=R.w,y=666;c.globalAlpha=a;tilesOf(f.bar,y);c.fillStyle='rgba(66,60,56,.42)';for(let k=0;k<f.rest.length;k+=2)c.fillRect(f.rest[k]-w*.15,y+f.rest[k+1]-w*.15,w*.3,w*.3);const x=(3+Math.round(share*53)+.5)*w;c.fillStyle=mixc([20,16,14],[228,100,29],f.heat);c.beginPath();c.roundRect(x-3.5,y+1,7,42,3.5);c.fill();c.globalAlpha=1};
 window.show=i=>{const f=R.frames[i],w=R.w,h=R.h,t=f.t,P=f.page;let k=R.turns.length-1;while(R.turns[k][0]>t)k--;const since=t-R.turns[k][0],was=k?R.turns[k-1][1]:-1;
 c.clearRect(0,0,393,852);c.drawImage(page,0,0,393,852);c.textAlign='center';c.textBaseline='middle';
 for(let k=0;k<f.dashes.length;k+=2){c.fillStyle='rgba(20,16,14,.72)';c.fillRect(f.dashes[k]-w*.3,f.dashes[k+1]-.5,w*.6,1.1)}
-for(let k=0;k<f.dots.length;k+=5){const s=f.dots[k+2];c.fillStyle=f.dots[k+4]?`rgba(47,125,112,${f.dots[k+3]})`:`rgba(66,60,56,${f.dots[k+3]})`;c.fillRect(f.dots[k]-s/2,f.dots[k+1]-s/2,s,s)}
+for(let k=0;k<f.dots.length;k+=5){const s=f.dots[k+2];c.fillStyle=`rgba(${['66,60,56','47,125,112','228,100,29'][f.dots[k+4]]},${f.dots[k+3]})`;c.fillRect(f.dots[k]-s/2,f.dots[k+1]-s/2,s,s)}
 c.font=`${w*1.36}px GM`;for(let k=0;k<f.tiles.length;k+=5){const[x,y,p,g,n]=f.tiles.slice(k,k+5);c.fillStyle=R.tiles[p];c.fillRect(x-w/2+.4,y-h/2+.45,w-.8,h-.9);c.fillStyle=n?'#14100e':R.characters[p];c.fillText(String.fromCharCode(g),x,y+.3)}
 c.font=`${w*1.25}px GM`;for(let k=0;k<f.marks.length;k+=4){c.fillStyle=f.marks[k+3]?'#8a8d93':'#2a2522';c.fillText(String.fromCharCode(f.marks[k+2]),f.marks[k],f.marks[k+1])}
 // what's shown: the last page's words out in 0.18, the next one's in after them
@@ -44,11 +46,11 @@ for(let p=0;p<5;p++){$('w'+p).style.opacity=vis(p,p==4?.35:p==0?.5:.16)}
 const inn=(d,e)=>{const u=out((t-d)/.6);e.style.opacity=u;e.style.transform=`translateY(${(1-u)*12}px)`};inn(.75,$('h'));inn(.87,$('s'));
 $('top').style.opacity=P==4?out((since-1.0)/.4):1;
 $('logo').style.opacity=vis(0,.16);$('l').style.opacity=vis(0,.16);$('back').style.opacity=P>0?(was>0?1:out((since-.16)/.4)):1-out(since/.18)*(was>0?1:0)-(k==0?1:0);
-// steps, as tiles
-const sa=P>0?(was>0?1:out((since-.16)/.4)):was>0?1-out(since/.18):0;c.globalAlpha=sa;for(let j=0;j<4;j++){const x=196.5+(j-1.5)*16;if(j<(P||4)){c.fillStyle='#14100e';c.fillRect(x-4,68,8,12)}else{c.fillStyle='rgba(66,60,56,.5)';c.fillRect(x-1.25,72.75,2.5,2.5)}}c.globalAlpha=1;
-if(P==2||was==2)slider(P==2?f.amount:1,f.coat,vis(2,.16));if(P==3||was==3)slider(P==3?f.reach:1,f.coat,vis(3,.16));
+// the line
+const sa=P>0?(was>0?1:out((since-.16)/.4)):was>0?1-out(since/.18):0,to=(P||4)/4,fr=was>0&&P?was/4:to,sh=fr+(to-fr)*out(since/.7);c.globalAlpha=sa;for(const[g,l]of[['#dedbd7',1],['#14100e',sh]]){c.fillStyle=g;c.beginPath();c.roundRect(140.5,72.5,112*l,3,1.5);c.fill()}c.globalAlpha=1;
+if(P==2||(was==2&&since<.3))slider(f,f.amount,vis(2,.16));else if(P==3||was==3)slider(f,f.reach,vis(3,.16));
 $('line').textContent=f.line;[...$('pl').children].forEach((e,j)=>{e.className=j==f.pace?'on':'';e.firstChild.style.background=R.swatches[[4,0,2][j]]});
-$('m').textContent=usd(f.monthly);$('y').textContent=f.span+' years';
+const hot=mixc([20,16,14],[196,70,14],f.heat);$('m').style.color=P==2?hot:'';$('y').style.color=P==3?hot:'';$('m').textContent=usd(f.monthly);$('y').textContent=f.span+' years';
 const Y=Math.round(f.years);$('cap').textContent=`${usd(f.monthly)} a month, after ${Y} ${Y==1?'year':'years'}`;$('n').textContent=usd(f.balance);$('g').textContent=usd(f.balance-f.paid);$('q').textContent=usd(f.paid);$('yy').textContent=f.span+' years';$('gi').style.background=R.swatches[f.coat];$('qi').style.background=R.swatches[1];
 $('fine').innerHTML=`Assumes ${f.rate}% growth a year, compounded monthly.<br>Returns aren’t guaranteed.`;
 $('b').textContent=P==0?'Get started':P==4?`Start with ${usd(f.monthly)} a month`:'Continue'};

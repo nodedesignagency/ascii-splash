@@ -49,7 +49,7 @@ func look(_ frame: TileFrame, _ width: Double, _ height: Double, _ what: String)
 for (width, height, inset) in [(320.0, 568.0, 0.0), (375, 667, 0), (375, 812, 34), (393, 852, 34), (402, 874, 34), (440, 956, 34)] {
     for isStill in [false, true] {
         let engine = TileEngine(plates: plates, isStill: isStill)
-        engine.layOut(width: width, height: height, askingRoom: inset + 375)
+        engine.layOut(width: width, height: height, askingRoom: max(inset + 6, 20) + 315)
         var plan = Plan()
         var time = 0.0
         var fewest = Int.max
@@ -74,7 +74,7 @@ for (width, height, inset) in [(320.0, 568.0, 0.0), (375, 667, 0), (375, 812, 34
 
 // The run that's drawn.
 let engine = TileEngine(plates: plates)
-engine.layOut(width: 393, height: 852, askingRoom: 409)
+engine.layOut(width: 393, height: 852, askingRoom: 355)
 let palette = TilePalette()
 func hex(_ colour: RGB) -> String {
     String(format: "#%02x%02x%02x", Int(colour.red * 255 + 0.5), Int(colour.green * 255 + 0.5), Int(colour.blue * 255 + 0.5))
@@ -86,7 +86,7 @@ func ease(_ time: Double, _ from: Double, _ to: Double) -> Double {
 }
 let turns: [(at: Double, page: Page)] = [(0, .welcome), (3.6, .pace), (7.8, .amount), (12.0, .years), (16.2, .chart), (21.6, .welcome)]
 let end = 24.0
-var lines = ["{\"tiles\":\(palette.tiles.map(hex)),\"characters\":\(palette.characters.map(hex)),\"swatches\":\(Coat.allCases.map { hex(TilePalette.swatch(of: $0)) }),\"bars\":\(Coat.allCases.map { TilePalette.swatches(of: $0).map(hex) }),\"w\":\(engine.grid.width),\"h\":\(engine.grid.height),\"frames\":["]
+var lines = ["{\"tiles\":\(palette.tiles.map(hex)),\"characters\":\(palette.characters.map(hex)),\"swatches\":\(Coat.allCases.map { hex(TilePalette.swatch(of: $0)) }),\"w\":\(engine.grid.width),\"h\":\(engine.grid.height),\"frames\":["]
 let started = Date()
 var spent = 0.0
 let count = Int(end * 60)
@@ -113,13 +113,19 @@ for index in 0..<count {
     let before = Date()
     let frame = engine.frame(at: time)
     spent += Date().timeIntervalSince(before)
+    // The slider on show, or the one just left as it fades.
+    let isAmount = page == .amount || (page == .years && time < 12.4)
+    let slider = engine.slider(
+        share: isAmount ? plan.amountShare : plan.yearsShare, coat: plan.pace.coat, heat: engine.heat, at: time, height: 44)
     let years = Double(engine.plan.years) * min(engine.progress(at: time), engine.scrub ?? 1)
     let sums = engine.plan.sums
     let tiles = frame.tiles.map { "\(f($0.x)),\(f($0.y)),\($0.colour),\($0.character),\($0.isInked ? 1 : 0)" }.joined(separator: ",")
+    let bar = slider.tiles.map { "\(f($0.x)),\(f($0.y)),\($0.colour),\($0.character),0" }.joined(separator: ",")
+    let rest = slider.dots.map { "\(f($0.x)),\(f($0.y))" }.joined(separator: ",")
     let marks = frame.marks.map { "\(f($0.x)),\(f($0.y)),\($0.character),\($0.isPale ? 1 : 0)" }.joined(separator: ",")
-    let dots = frame.dots.map { "\(f($0.x)),\(f($0.y)),\(f($0.size)),\(f($0.opacity)),\($0.isTeal ? 1 : 0)" }.joined(separator: ",")
+    let dots = frame.dots.map { "\(f($0.x)),\(f($0.y)),\(f($0.size)),\(f($0.opacity)),\($0.tint.rawValue)" }.joined(separator: ",")
     let dashes = frame.dashes.map { "\(f($0.x)),\(f($0.y))" }.joined(separator: ",")
-    lines.append("\(index == 0 ? "" : ","){\"t\":\(time),\"page\":\(page.rawValue),\"pace\":\(plan.pace.rawValue),\"coat\":\(plan.pace.coat.rawValue),\"line\":\"\(plan.pace.line)\",\"rate\":\(Int((plan.pace.yearlyGrowth * 100).rounded())),\"monthly\":\(plan.monthly),\"amount\":\(plan.amountShare),\"span\":\(plan.years),\"reach\":\(plan.yearsShare),\"years\":\(years),\"balance\":\(sums.balance(afterYears: years)),\"paid\":\(sums.paidIn(afterYears: years)),\"tiles\":[\(tiles)],\"marks\":[\(marks)],\"dots\":[\(dots)],\"dashes\":[\(dashes)]}")
+    lines.append("\(index == 0 ? "" : ","){\"t\":\(time),\"page\":\(page.rawValue),\"pace\":\(plan.pace.rawValue),\"coat\":\(plan.pace.coat.rawValue),\"line\":\"\(plan.pace.line)\",\"rate\":\(Int((plan.pace.yearlyGrowth * 100).rounded())),\"monthly\":\(plan.monthly),\"amount\":\(plan.amountShare),\"span\":\(plan.years),\"reach\":\(plan.yearsShare),\"years\":\(years),\"balance\":\(sums.balance(afterYears: years)),\"paid\":\(sums.paidIn(afterYears: years)),\"heat\":\(f(engine.heat)),\"full\":\(plan.isFull(on: page)),\"bar\":[\(bar)],\"rest\":[\(rest)],\"tiles\":[\(tiles)],\"marks\":[\(marks)],\"dots\":[\(dots)],\"dashes\":[\(dashes)]}")
 }
 print(String(format: "%.2f ms a frame; %.0f s to record", spent * 1000 / Double(count), Date().timeIntervalSince(started)))
 lines.append("],\"turns\":[\(turns.map { "[\($0.at),\($0.page.rawValue)]" }.joined(separator: ","))]}")

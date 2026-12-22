@@ -49,7 +49,7 @@ private struct OnboardingStage: View {
     /// The share of the chart under the finger, or nil when nobody is touching it.
     @State private var scrub: Double?
     /// The room the tallest question needs above the button, growing with the text size.
-    @ScaledMetric private var questionHeight: CGFloat = 170
+    @ScaledMetric private var questionHeight: CGFloat = 178
 
     init(isStill: Bool) {
         self.isStill = isStill
@@ -88,6 +88,7 @@ private struct OnboardingStage: View {
         .sensoryFeedback(.impact(weight: .medium), trigger: landed)
         .sensoryFeedback(.selection, trigger: plan)
         .sensoryFeedback(.selection, trigger: scrubbedYear)
+        .sensoryFeedback(.impact(weight: .heavy), trigger: isFull) { _, isFull in isFull }
         .task {
             hasArrived = true
             guard ProcessInfo.processInfo.environment["PALFREY_OPEN"] == "chart" else { return }
@@ -132,7 +133,8 @@ private struct OnboardingStage: View {
     /// The engine is told what the page shows on every frame, so there's one truth: this view's.
     private func picture(at date: Date, size: CGSize, bottom: CGFloat, page: Page, plan: Plan, scrub: Double?) -> TileFrame {
         let time = stage.time(at: date)
-        let room = bottom + 205 + questionHeight
+        // The button, the gaps round the question, and the horse's shadow.
+        let room = footInset(bottom) + 137 + questionHeight
         stage.engine.layOut(width: Double(size.width), height: Double(size.height), askingRoom: Double(room))
         stage.engine.show(page, plan: plan, at: time)
         stage.engine.scrub = page == .chart ? scrub : nil
@@ -185,7 +187,7 @@ private struct OnboardingStage: View {
                 .kerning(-0.34)
                 .accessibilityAddTraits(.isHeader)
                 .shown(page == .welcome, after: wait(0.16))
-            steps
+            progress
                 .shown(page != .welcome, after: wait(0.16))
             HStack {
                 Button {
@@ -202,24 +204,38 @@ private struct OnboardingStage: View {
             }
             .padding(.leading, 6)
             .shown(page != .welcome, after: wait(0.16))
+            HStack {
+                Spacer()
+                Button {} label: {
+                    Text(verbatim: "Log in")
+                        .font(.custom(Typeface.medium, size: 15, relativeTo: .subheadline))
+                        .kerning(-0.15)
+                        .padding(.horizontal, 20)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
+            }
+            .shown(page == .welcome, after: wait(0.16))
         }
         .frame(height: 44)
         .padding(.top, max(top, 20) - 6)
     }
 
-    /// How far along you are: a tile for each page done, a small square for each to come.
-    private var steps: some View {
-        HStack(spacing: 8) {
-            ForEach(1..<Page.allCases.count, id: \.self) { step in
-                let isDone = step <= max(1, page.rawValue)
-                Rectangle()
-                    .fill(isDone ? Theme.ink : Theme.dot)
-                    .frame(width: isDone ? 8 : 2.5, height: isDone ? 12 : 2.5)
-                    .frame(width: 8, height: 12)
+    /// How far along you are: one short line that fills, page by page.
+    private var progress: some View {
+        let share = Double(max(1, page.rawValue)) / Double(Page.allCases.count - 1)
+        return Capsule()
+            .fill(Theme.hairline)
+            .frame(width: 112, height: 3)
+            .overlay(alignment: .leading) {
+                Capsule()
+                    .fill(Theme.ink)
+                    .frame(width: 112 * share, height: 3)
+                    .animation(isStill ? nil : Motion.arrive(0.7), value: page)
             }
-        }
-        .accessibilityElement()
-        .accessibilityLabel(Text(verbatim: "Step \(max(1, page.rawValue)) of \(Page.allCases.count - 1)"))
+            .accessibilityElement()
+            .accessibilityLabel(Text(verbatim: "Step \(max(1, page.rawValue)) of \(Page.allCases.count - 1)"))
     }
 
     // MARK: The foot
@@ -254,21 +270,12 @@ private struct OnboardingStage: View {
             }
             .buttonStyle(PressStyle())
             .padding(.horizontal, 20)
-            .padding(.bottom, 8)
-
-            Button {} label: {
-                Text(verbatim: "I have an account")
-                    .font(.custom(Typeface.medium, size: 15, relativeTo: .subheadline))
-                    .kerning(-0.15)
-                    .frame(minHeight: 44)
-                    .padding(.horizontal, 20)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(PressStyle())
-            .shown(page == .welcome, after: wait(0.16))
         }
-        .padding(.bottom, bottom + 16)
+        .padding(.bottom, footInset(bottom))
     }
+
+    /// Under the button: just clear of the home indicator, or a margin on phones without one.
+    private func footInset(_ bottom: CGFloat) -> CGFloat { max(bottom + 6, 20) }
 
     private var buttonWords: String {
         switch page {
@@ -348,11 +355,12 @@ private struct OnboardingStage: View {
     private var amountQuestion: some View {
         VStack(spacing: 0) {
             title("How much a month?")
-            answer(money(plan.monthly))
+            answer(money(plan.monthly), isFull: plan.isFull(on: .amount))
             TileSlider(
-                share: $plan.amountShare, coat: plan.pace.coat,
+                share: $plan.amountShare, isActive: page == .amount && !isStill, isFull: isFull, picture: sliderPicture,
                 label: "Amount a month", value: money(plan.monthly),
                 onStep: { up in plan.stepAmount(up: up) })
+                .padding(.top, 8)
             ends("$5", "$500")
         }
     }
@@ -360,11 +368,12 @@ private struct OnboardingStage: View {
     private var yearsQuestion: some View {
         VStack(spacing: 0) {
             title("For how long?")
-            answer("\(plan.years) years")
+            answer("\(plan.years) years", isFull: plan.isFull(on: .years))
             TileSlider(
-                share: $plan.yearsShare, coat: plan.pace.coat,
+                share: $plan.yearsShare, isActive: page == .years && !isStill, isFull: isFull, picture: sliderPicture,
                 label: "Years", value: "\(plan.years) years",
                 onStep: { up in plan.stepYears(up: up) })
+                .padding(.top, 8)
             ends("\(Plan.spans.lowerBound) years", "\(Plan.spans.upperBound) years")
         }
     }
@@ -379,11 +388,22 @@ private struct OnboardingStage: View {
             .allowsHitTesting(false)
     }
 
-    private func answer(_ words: String) -> some View {
+    private var isFull: Bool { plan.isFull(on: page) }
+
+    /// The engine draws the sliders too, so their embers and the horse's rise together.
+    private func sliderPicture(_ share: Double, _ date: Date, _ height: Double) -> TileFrame {
+        let heat = isStill ? (isFull ? 1 : 0) : stage.engine.heat
+        return stage.engine.slider(
+            share: share, coat: plan.pace.coat, heat: heat, at: stage.time(at: date), height: height)
+    }
+
+    private func answer(_ words: String, isFull: Bool) -> some View {
         Text(verbatim: words)
             .font(.custom(Typeface.light, size: 56, relativeTo: .largeTitle))
             .kerning(-2.8)
             .monospacedDigit()
+            .foregroundStyle(isFull ? Theme.ember : Theme.ink)
+            .animation(Motion.arrive(isFull ? 0.5 : 0.2), value: isFull)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
             .allowsHitTesting(false)

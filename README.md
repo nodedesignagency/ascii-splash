@@ -20,6 +20,7 @@ PALFREY_OPEN=years ./scripts/run.sh   # opens on a page: pace, amount, years or 
 - Drag a finger over the horses and they make room.
 - Drag along the chart to read any year.
 - Tap a horse on the second page to pick it.
+- Take either slider to its very end: embers catch from the handle back, the horse throws sparks and runs harder.
 - The button under the chart brings the pack back in, so a recording can loop.
 
 ## Where things are
