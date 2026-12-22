@@ -6,6 +6,8 @@ enum Theme {
     static let ink = Color(red: 20 / 255, green: 16 / 255, blue: 14 / 255)
     static let quiet = Color(red: 102 / 255, green: 98 / 255, blue: 94 / 255)
     static let hairline = Color(red: 222 / 255, green: 219 / 255, blue: 215 / 255)
+    /// Small squares: anything not reached yet.
+    static let dot = Color(red: 66 / 255, green: 60 / 255, blue: 56 / 255).opacity(0.42)
     /// A slider's answer when it's at the very end.
     static let ember = Color(red: 196 / 255, green: 70 / 255, blue: 14 / 255)
     /// Its handle.

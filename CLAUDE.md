@@ -13,6 +13,6 @@ Read README.md first. This is a social-media piece to win clients, so how it loo
 - The app is Foal (it was Palfrey until 22 December). The logo is a 3D toy foal with a coin slot, never redrawn as tiles.
 - Closing words say something of the user's own (dates, amounts), not centred generic lines (the user on the first Day one).
 - No Magnific without asking the user first. Mobbin is fine.
-- There is no Xcode in a cloud session. Before pushing: `swiftc -frontend -parse Foal/*/*.swift`, `tools/engine/run.sh`, then look at `tools/engine/render.js`'s pictures. Say plainly what hasn't been compiled.
+- There is no Xcode in a cloud session. Before pushing: `swiftc -frontend -parse Foal/*/*.swift`, `python3 scripts/check-names.py`, `tools/engine/run.sh`, then look at `tools/engine/render.js`'s pictures. Say plainly what hasn't been compiled.
 - The words and their timing are written twice, in `OnboardingView.swift` and `tools/engine/render.html`. Change both.
 - End every reply that changes the app with the command that pulls and runs it.
